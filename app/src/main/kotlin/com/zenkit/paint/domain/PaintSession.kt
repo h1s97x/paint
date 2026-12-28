@@ -1,0 +1,140 @@
+package com.zenkit.paint.domain
+
+/**
+ * 画图会话：纯 Kotlin 维护当前文档、正在绘制的一笔、画笔参数与撤销 / 重做历史。
+ * 所有界面操作都经由这里改变状态，方便 JVM 单测覆盖完整交互规则。
+ */
+class PaintSession(
+    initial: DrawingDocument = DrawingDocument(),
+    private val maxHistory: Int = DEFAULT_MAX_HISTORY,
+) {
+    var document: DrawingDocument = initial
+        private set
+
+    var brushColorArgb: Int = ColorPalette.DEFAULT
+        private set
+
+    var brushWidth: Float = BrushSizes.DEFAULT
+        private set
+
+    var tool: PaintTool = PaintTool.PEN
+        private set
+
+    /** 正在绘制、尚未提交到历史的一笔。 */
+    var activeStroke: Stroke? = null
+        private set
+
+    private val undoStack = ArrayDeque<DrawingDocument>()
+    private val redoStack = ArrayDeque<DrawingDocument>()
+
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
+    val canClear: Boolean get() = !document.isEmpty
+
+    /** 画布上没有任何笔画与底图（用于显示空画布提示）。 */
+    val isCanvasEmpty: Boolean get() = document.isEmpty && activeStroke == null
+
+    fun selectTool(value: PaintTool) {
+        tool = value
+    }
+
+    fun selectColor(argb: Int) {
+        brushColorArgb = ColorPalette.opaque(argb)
+    }
+
+    fun selectBrushWidth(width: Float) {
+        brushWidth = BrushSizes.clamp(width)
+    }
+
+    fun startStroke(point: StrokePoint) {
+        if (activeStroke != null) finishStroke()
+        activeStroke = Stroke(
+            tool = tool,
+            colorArgb = brushColorArgb,
+            width = BrushSizes.effectiveWidth(tool, brushWidth),
+            points = listOf(point.clampToCanvas()),
+        )
+    }
+
+    fun extendStroke(point: StrokePoint) {
+        val current = activeStroke ?: return
+        val clamped = point.clampToCanvas()
+        val last = current.points.last()
+        val dx = clamped.x - last.x
+        val dy = clamped.y - last.y
+        if (dx * dx + dy * dy < MIN_POINT_DISTANCE * MIN_POINT_DISTANCE) return
+        activeStroke = current.copy(points = current.points + clamped)
+    }
+
+    /** 提交当前这一笔：写入文档并压入撤销栈、清空重做栈。 */
+    fun finishStroke() {
+        val stroke = activeStroke ?: return
+        activeStroke = null
+        if (stroke.points.isEmpty()) return
+        commit(document.copy(strokes = document.strokes + stroke))
+    }
+
+    fun cancelStroke() {
+        activeStroke = null
+    }
+
+    fun undo(): Boolean {
+        activeStroke = null
+        val previous = undoStack.removeLastOrNull() ?: return false
+        redoStack.addLast(document)
+        document = previous
+        return true
+    }
+
+    fun redo(): Boolean {
+        activeStroke = null
+        val next = redoStack.removeLastOrNull() ?: return false
+        undoStack.addLast(document)
+        document = next
+        return true
+    }
+
+    /** 清空整张画布（笔画与底图），可通过撤销恢复；画布本来就空时返回 false。 */
+    fun clear(): Boolean {
+        activeStroke = null
+        if (document.isEmpty) return false
+        commit(DrawingDocument())
+        return true
+    }
+
+    fun setBackground(id: Long): Boolean {
+        if (document.backgroundId == id) return false
+        commit(document.copy(backgroundId = id))
+        return true
+    }
+
+    fun removeBackground(): Boolean {
+        if (document.backgroundId == null) return false
+        commit(document.copy(backgroundId = null))
+        return true
+    }
+
+    /** 当前文档与撤销 / 重做栈中仍会被引用的底图 id，供界面层淘汰不再需要的位图。 */
+    fun referencedBackgroundIds(): Set<Long> = buildSet {
+        document.backgroundId?.let(::add)
+        undoStack.forEach { doc -> doc.backgroundId?.let(::add) }
+        redoStack.forEach { doc -> doc.backgroundId?.let(::add) }
+    }
+
+    private fun commit(next: DrawingDocument) {
+        undoStack.addLast(document)
+        while (undoStack.size > maxHistory.coerceAtLeast(1)) undoStack.removeFirst()
+        document = next
+        redoStack.clear()
+    }
+
+    private fun StrokePoint.clampToCanvas(): StrokePoint = StrokePoint(
+        x = x.coerceIn(0f, CanvasSpec.WIDTH.toFloat()),
+        y = y.coerceIn(0f, CanvasSpec.HEIGHT.toFloat()),
+    )
+
+    companion object {
+        const val DEFAULT_MAX_HISTORY = 100
+        const val MIN_POINT_DISTANCE = 1.5f
+    }
+}
