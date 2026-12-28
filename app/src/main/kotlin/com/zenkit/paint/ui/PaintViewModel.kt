@@ -1,0 +1,249 @@
+package com.zenkit.paint.ui
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.zenkit.paint.data.BackgroundLoader
+import com.zenkit.paint.data.DrawingRenderer
+import com.zenkit.paint.data.PaintingExporter
+import com.zenkit.paint.data.PaintSettingsStore
+import com.zenkit.paint.domain.ExportNaming
+import com.zenkit.paint.domain.PaintSession
+import com.zenkit.paint.domain.PaintSettings
+import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.StrokePoint
+import com.zenkit.paint.domain.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 画图界面状态持有者：把触摸绘制、工具切换、底图加载、导出 / 分享与外观设置接到 [PaintSession]、
+ * 数据层与 [PaintUiState]。绘制规则本身全部在 domain 层的 [PaintSession] 中，这里只做编排。
+ */
+class PaintViewModel(
+    private val backgroundLoader: BackgroundLoader,
+    private val exporter: PaintingExporter,
+    private val settingsStore: PaintSettingsStore,
+    private val session: PaintSession = PaintSession(),
+) : ViewModel() {
+
+    private val backgroundBitmaps = mutableMapOf<Long, Bitmap>()
+    private var nextBackgroundId = 1L
+
+    private val _state = MutableStateFlow(PaintUiState())
+    val state: StateFlow<PaintUiState> = _state.asStateFlow()
+
+    val settings: StateFlow<PaintSettings> = settingsStore.settings
+
+    init {
+        publish()
+    }
+
+    fun selectTool(tool: PaintTool) {
+        session.selectTool(tool)
+        publish()
+    }
+
+    fun selectColor(argb: Int) {
+        session.selectColor(argb)
+        publish()
+    }
+
+    fun selectBrushWidth(width: Float) {
+        session.selectBrushWidth(width)
+        publish()
+    }
+
+    fun startStroke(point: StrokePoint) {
+        session.startStroke(point)
+        publish()
+    }
+
+    fun extendStroke(point: StrokePoint) {
+        session.extendStroke(point)
+        publish()
+    }
+
+    fun finishStroke() {
+        session.finishStroke()
+        publish()
+    }
+
+    fun cancelStroke() {
+        session.cancelStroke()
+        publish()
+    }
+
+    fun undo() {
+        if (session.undo()) {
+            pruneBackgrounds()
+            publish()
+        }
+    }
+
+    fun redo() {
+        if (session.redo()) {
+            pruneBackgrounds()
+            publish()
+        }
+    }
+
+    fun clear() {
+        if (session.clear()) {
+            pruneBackgrounds()
+            publish()
+        }
+    }
+
+    fun removeBackground() {
+        if (session.removeBackground()) {
+            pruneBackgrounds()
+            publish()
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        settingsStore.setThemeMode(mode)
+    }
+
+    /** 从相册选中的图片作为底图：解码后登记为新底图并入历史，可撤销。 */
+    fun pickBackground(uri: Uri) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            val bitmap = backgroundLoader.load(uri)
+            if (bitmap == null) {
+                _state.update { it.copy(busy = false, message = "无法读取所选图片") }
+                return@launch
+            }
+            val id = nextBackgroundId++
+            backgroundBitmaps[id] = bitmap
+            session.setBackground(id)
+            pruneBackgrounds()
+            publish()
+            _state.update { it.copy(busy = false) }
+        }
+    }
+
+    fun saveToGallery() = export(share = false)
+
+    fun share() = export(share = true)
+
+    fun consumeMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    fun consumeShareRequest() {
+        _state.update { it.copy(shareRequest = null) }
+    }
+
+    private fun export(share: Boolean) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            // 在后台线程取快照并渲染，避免导出期间新笔画改变本次导出的文档
+            val document = session.document
+            val background = document.backgroundId?.let { backgroundBitmaps[it] }
+            val encoded = runCatching {
+                withContext(Dispatchers.Default) {
+                    val bitmap = DrawingRenderer.render(document, background)
+                    try {
+                        DrawingRenderer.encodePng(bitmap)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+            }
+            encoded.fold(
+                onSuccess = { bytes ->
+                    val now = System.currentTimeMillis()
+                    val fileName = ExportNaming.fileName(now)
+                    if (share) {
+                        val shared = runCatching {
+                            withContext(Dispatchers.IO) { exporter.writeShareFile(bytes, fileName) }
+                        }
+                        shared.fold(
+                            onSuccess = { uri ->
+                                _state.update {
+                                    it.copy(
+                                        busy = false,
+                                        shareRequest = ShareRequest(uri.toString(), ExportNaming.MIME),
+                                    )
+                                }
+                            },
+                            onFailure = {
+                                _state.update { it.copy(busy = false, message = "分享图片生成失败") }
+                            },
+                        )
+                    } else {
+                        val saved = runCatching {
+                            withContext(Dispatchers.IO) { exporter.saveToGallery(bytes, fileName, now) }
+                        }
+                        saved.fold(
+                            onSuccess = { result ->
+                                _state.update { it.copy(busy = false, message = "已保存到相册：${result.displayName}") }
+                            },
+                            onFailure = { error ->
+                                _state.update { it.copy(busy = false, message = error.message ?: "保存到相册失败") }
+                            },
+                        )
+                    }
+                },
+                onFailure = {
+                    _state.update { it.copy(busy = false, message = "导出图片失败") }
+                },
+            )
+        }
+    }
+
+    private fun pruneBackgrounds() {
+        val alive = session.referencedBackgroundIds()
+        val iterator = backgroundBitmaps.keys.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next() !in alive) iterator.remove()
+        }
+    }
+
+    private fun publish() {
+        _state.update { current ->
+            current.copy(
+                document = session.document,
+                activeStroke = session.activeStroke,
+                tool = session.tool,
+                colorArgb = session.brushColorArgb,
+                brushWidth = session.brushWidth,
+                canUndo = session.canUndo,
+                canRedo = session.canRedo,
+                canClear = session.canClear,
+                canvasEmpty = session.isCanvasEmpty,
+                hasBackground = session.document.backgroundId != null,
+                backgroundBitmap = session.document.backgroundId?.let { backgroundBitmaps[it] },
+            )
+        }
+    }
+
+    companion object {
+        fun factory(
+            backgroundLoader: BackgroundLoader,
+            exporter: PaintingExporter,
+            settingsStore: PaintSettingsStore,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                PaintViewModel(
+                    backgroundLoader = backgroundLoader,
+                    exporter = exporter,
+                    settingsStore = settingsStore,
+                )
+            }
+        }
+    }
+}

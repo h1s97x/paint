@@ -1,0 +1,277 @@
+package com.zenkit.paint.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.zenkit.paint.domain.ColorMath
+import com.zenkit.paint.domain.ColorPalette
+import com.zenkit.paint.domain.ThemeMode
+import com.zenkit.paint.ui.theme.LocalPaintPalette
+import com.zenkit.paint.ui.theme.PaintShapes
+import kotlin.math.roundToInt
+
+/** 自定义颜色：HSV 三通道滑杆 + 实时色块与十六进制值。 */
+@Composable
+fun ColorPickerDialog(
+    initialArgb: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    var hsv by remember { mutableStateOf(ColorMath.argbToHsv(ColorPalette.opaque(initialArgb))) }
+    val currentArgb = ColorMath.hsvToArgb(hsv.hue, hsv.saturation, hsv.value)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = PaintShapes.Panel,
+        title = {
+            Text(text = "自定义颜色", style = MaterialTheme.typography.titleMedium, color = palette.text)
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Color(currentArgb))
+                            .border(1.dp, palette.hairline, CircleShape),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(text = "当前颜色", style = MaterialTheme.typography.labelMedium, color = palette.muted)
+                        Text(text = ColorPalette.hex(currentArgb), style = MaterialTheme.typography.titleMedium, color = palette.text)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                ChannelSlider(
+                    label = "色相",
+                    value = hsv.hue,
+                    range = 0f..360f,
+                    valueLabel = "${hsv.hue.roundToInt()}°",
+                    onChange = { hsv = hsv.copy(hue = it) },
+                )
+                ChannelSlider(
+                    label = "饱和度",
+                    value = hsv.saturation,
+                    range = 0f..1f,
+                    valueLabel = "${(hsv.saturation * 100f).roundToInt()}%",
+                    onChange = { hsv = hsv.copy(saturation = it) },
+                )
+                ChannelSlider(
+                    label = "明度",
+                    value = hsv.value,
+                    range = 0f..1f,
+                    valueLabel = "${(hsv.value * 100f).roundToInt()}%",
+                    onChange = { hsv = hsv.copy(value = it) },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(currentArgb) }) {
+                Text(text = "确定", color = palette.onAccentSoft, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "取消", color = palette.muted)
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChannelSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    valueLabel: String,
+    onChange: (Float) -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.muted,
+            modifier = Modifier.width(42.dp),
+        )
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = palette.accent,
+                activeTrackColor = palette.accent,
+                inactiveTrackColor = palette.surfaceAlt,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+        )
+        Text(
+            text = valueLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.text,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(42.dp),
+        )
+    }
+}
+
+/** 清空前确认：说明清空内容，并提示可撤销。 */
+@Composable
+fun ClearConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = PaintShapes.Panel,
+        title = {
+            Text(text = "清空画布？", style = MaterialTheme.typography.titleMedium, color = palette.text)
+        },
+        text = {
+            Text(
+                text = "将清除画布上的所有笔画和底图。清空后可以通过「撤销」恢复。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.muted,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(text = "清空", color = palette.danger, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "取消", color = palette.muted)
+            }
+        },
+    )
+}
+
+/** 底图已在画布上时，点顶栏底图按钮弹出：更换 / 移除 / 取消。 */
+@Composable
+fun BackgroundDialog(
+    onReplace: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = PaintShapes.Panel,
+        title = {
+            Text(text = "底图", style = MaterialTheme.typography.titleMedium, color = palette.text)
+        },
+        text = {
+            Text(
+                text = "当前画布已设置底图。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.muted,
+            )
+        },
+        confirmButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss) {
+                    Text(text = "取消", color = palette.muted)
+                }
+                TextButton(onClick = onRemove) {
+                    Text(text = "移除底图", color = palette.danger)
+                }
+                TextButton(onClick = onReplace) {
+                    Text(text = "更换底图", color = palette.onAccentSoft, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+    )
+}
+
+/** 外观模式：跟随系统 / 浅色 / 深色。 */
+@Composable
+fun ThemeDialog(
+    currentMode: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = PaintShapes.Panel,
+        title = {
+            Text(text = "外观", style = MaterialTheme.typography.titleMedium, color = palette.text)
+        },
+        text = {
+            Column {
+                ThemeMode.entries.forEach { mode ->
+                    val label = when (mode) {
+                        ThemeMode.SYSTEM -> "跟随系统"
+                        ThemeMode.LIGHT -> "浅色"
+                        ThemeMode.DARK -> "深色"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(PaintShapes.Control)
+                            .clickable(role = Role.RadioButton) { onSelect(mode) }
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = mode == currentMode,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = palette.accent,
+                                unselectedColor = palette.muted,
+                            ),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = palette.text)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "关闭", color = palette.onAccentSoft, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    )
+}

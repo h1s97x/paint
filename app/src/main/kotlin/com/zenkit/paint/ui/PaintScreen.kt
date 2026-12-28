@@ -1,0 +1,373 @@
+package com.zenkit.paint.ui
+
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.zenkit.paint.domain.BrushSizes
+import com.zenkit.paint.domain.CanvasSpec
+import com.zenkit.paint.domain.ColorPalette
+import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.PermissionPolicy
+import com.zenkit.paint.domain.ThemeMode
+import com.zenkit.paint.ui.components.BrushPreview
+import com.zenkit.paint.ui.components.ColorSwatch
+import com.zenkit.paint.ui.components.CustomColorButton
+import com.zenkit.paint.ui.components.PaintIconButton
+import com.zenkit.paint.ui.components.PaintIcons
+import com.zenkit.paint.ui.components.ToolSegmentButton
+import com.zenkit.paint.ui.theme.LocalPaintPalette
+import com.zenkit.paint.ui.theme.PaintShapes
+
+/** 画图主界面：顶栏操作 + 画布 + 底部工具面板（工具 / 历史 / 清空 / 调色板 / 粗细）。 */
+@Composable
+fun PaintScreen(
+    viewModel: PaintViewModel,
+    state: PaintUiState,
+    themeMode: ThemeMode,
+) {
+    val palette = LocalPaintPalette.current
+    val context = LocalContext.current
+
+    var showClearConfirm by remember { mutableStateOf(false) }
+    var showColorPicker by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showBackgroundMenu by remember { mutableStateOf(false) }
+    var pendingLegacySave by remember { mutableStateOf(false) }
+
+    // 系统相册选择器（Photo Picker）：无需读取媒体权限，只拿到用户选中的那张图
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.pickBackground(uri)
+    }
+    val launchPhotoPicker = {
+        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    // Android 8 / 8.1 写公共相册目录需要旧版存储权限
+    val legacyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && pendingLegacySave) viewModel.saveToGallery()
+        pendingLegacySave = false
+    }
+
+    val onSaveToGallery = {
+        val sdkInt = Build.VERSION.SDK_INT
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            PermissionPolicy.WRITE_EXTERNAL_STORAGE,
+        ) == PackageManager.PERMISSION_GRANTED
+        val grants = if (granted) setOf(PermissionPolicy.WRITE_EXTERNAL_STORAGE) else emptySet()
+        if (PermissionPolicy.canSaveToGallery(sdkInt, grants)) {
+            viewModel.saveToGallery()
+        } else {
+            pendingLegacySave = true
+            legacyPermissionLauncher.launch(PermissionPolicy.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.background)
+                .statusBarsPadding(),
+        ) {
+            // 顶栏
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "画图",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.text,
+                )
+                Spacer(Modifier.weight(1f))
+                PaintIconButton(
+                    icon = PaintIcons.Image,
+                    contentDescription = if (state.hasBackground) "更换或移除底图" else "从相册选底图",
+                    enabled = !state.busy,
+                    onClick = {
+                        if (state.hasBackground) showBackgroundMenu = true else launchPhotoPicker()
+                    },
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Save,
+                    contentDescription = "保存到相册",
+                    enabled = !state.busy,
+                    onClick = onSaveToGallery,
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Share,
+                    contentDescription = "分享",
+                    enabled = !state.busy,
+                    onClick = viewModel::share,
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Theme,
+                    contentDescription = "外观设置",
+                    onClick = { showThemeDialog = true },
+                )
+            }
+
+            // 画布区：保持固定 3:4 比例并居中
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(CanvasSpec.ASPECT_RATIO)
+                        .shadow(4.dp, PaintShapes.Canvas),
+                ) {
+                    DrawingCanvas(
+                        background = state.backgroundBitmap,
+                        document = state.document,
+                        activeStroke = state.activeStroke,
+                        onStrokeStart = viewModel::startStroke,
+                        onStrokeMove = viewModel::extendStroke,
+                        onStrokeEnd = viewModel::finishStroke,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (state.canvasEmpty) {
+                        Text(
+                            text = "在画布上拖动即可开始画图",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.muted.copy(alpha = 0.75f),
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(16.dp),
+                        )
+                    }
+                }
+            }
+
+            // 底部工具面板
+            Surface(
+                color = palette.surface,
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                shadowElevation = 10.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    // 第一行：画笔 / 橡皮 + 撤销 / 重做 / 清空
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .clip(PaintShapes.Pill)
+                                .background(palette.surfaceAlt)
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            ToolSegmentButton(
+                                icon = PaintIcons.Brush,
+                                label = "画笔",
+                                selected = state.tool == PaintTool.PEN,
+                                onClick = { viewModel.selectTool(PaintTool.PEN) },
+                            )
+                            ToolSegmentButton(
+                                icon = PaintIcons.Eraser,
+                                label = "橡皮",
+                                selected = state.tool == PaintTool.ERASER,
+                                onClick = { viewModel.selectTool(PaintTool.ERASER) },
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        PaintIconButton(
+                            icon = PaintIcons.Undo,
+                            contentDescription = "撤销",
+                            enabled = state.canUndo,
+                            onClick = viewModel::undo,
+                        )
+                        PaintIconButton(
+                            icon = PaintIcons.Redo,
+                            contentDescription = "重做",
+                            enabled = state.canRedo,
+                            onClick = viewModel::redo,
+                        )
+                        PaintIconButton(
+                            icon = PaintIcons.Trash,
+                            contentDescription = "清空",
+                            enabled = state.canClear,
+                            onClick = { showClearConfirm = true },
+                        )
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // 第二行：预设色板 + 自定义颜色
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ColorPalette.presets.forEach { argb ->
+                            ColorSwatch(
+                                argb = argb,
+                                selected = state.tool == PaintTool.PEN && state.colorArgb == argb,
+                                onClick = {
+                                    viewModel.selectColor(argb)
+                                    if (state.tool != PaintTool.PEN) viewModel.selectTool(PaintTool.PEN)
+                                },
+                            )
+                        }
+                        CustomColorButton(
+                            selected = state.colorArgb !in ColorPalette.presets,
+                            onClick = { showColorPicker = true },
+                        )
+                    }
+
+                    // 第三行：笔宽预览 + 滑杆
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "粗细",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.muted,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        BrushPreview(
+                            tool = state.tool,
+                            color = Color(state.colorArgb),
+                            fraction = BrushSizes.fraction(state.brushWidth),
+                        )
+                        Slider(
+                            value = BrushSizes.fraction(state.brushWidth),
+                            onValueChange = { viewModel.selectBrushWidth(BrushSizes.fromFraction(it)) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 6.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = palette.accent,
+                                activeTrackColor = palette.accent,
+                                inactiveTrackColor = palette.surfaceAlt,
+                                activeTickColor = Color.Transparent,
+                                inactiveTickColor = Color.Transparent,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 导出 / 读图处理中遮罩：拦截期间的触摸
+        if (state.busy) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(palette.scrim)
+                    .pointerInput(Unit) {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "处理中…",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showClearConfirm) {
+        ClearConfirmDialog(
+            onConfirm = {
+                showClearConfirm = false
+                viewModel.clear()
+            },
+            onDismiss = { showClearConfirm = false },
+        )
+    }
+
+    if (showColorPicker) {
+        ColorPickerDialog(
+            initialArgb = state.colorArgb,
+            onConfirm = { argb ->
+                showColorPicker = false
+                viewModel.selectColor(argb)
+                if (state.tool != PaintTool.PEN) viewModel.selectTool(PaintTool.PEN)
+            },
+            onDismiss = { showColorPicker = false },
+        )
+    }
+
+    if (showThemeDialog) {
+        ThemeDialog(
+            currentMode = themeMode,
+            onSelect = { mode ->
+                showThemeDialog = false
+                viewModel.setThemeMode(mode)
+            },
+            onDismiss = { showThemeDialog = false },
+        )
+    }
+
+    if (showBackgroundMenu) {
+        BackgroundDialog(
+            onReplace = {
+                showBackgroundMenu = false
+                launchPhotoPicker()
+            },
+            onRemove = {
+                showBackgroundMenu = false
+                viewModel.removeBackground()
+            },
+            onDismiss = { showBackgroundMenu = false },
+        )
+    }
+}
