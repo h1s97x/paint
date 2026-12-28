@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.zenkit.paint.domain.CanvasSpec
@@ -63,6 +65,7 @@ fun DrawingCanvas(
 
     Box(
         modifier = modifier
+            .semantics { contentDescription = "画图画布" }
             .clip(PaintShapes.Canvas)
             .background(Color.White)
             .pointerInput(Unit) {

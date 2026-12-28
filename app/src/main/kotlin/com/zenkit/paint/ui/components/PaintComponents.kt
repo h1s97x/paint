@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zenkit.paint.domain.ColorPalette
@@ -146,6 +148,7 @@ fun ColorSwatch(
     Box(
         modifier = Modifier
             .size(40.dp)
+            .semantics { contentDescription = "预设颜色 ${ColorPalette.hex(argb)}" }
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -192,6 +195,7 @@ fun CustomColorButton(
     Box(
         modifier = Modifier
             .size(40.dp)
+            .semantics { contentDescription = "自定义颜色" }
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
