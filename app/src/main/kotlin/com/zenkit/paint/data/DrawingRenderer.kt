@@ -1,0 +1,108 @@
+package com.zenkit.paint.data
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import com.zenkit.paint.domain.CanvasSpec
+import com.zenkit.paint.domain.DrawingDocument
+import com.zenkit.paint.domain.ImageFit
+import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.Stroke
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+
+/**
+ * 把文档按逻辑画布尺寸离屏渲染为 Bitmap：白纸 → 底图（等比居中）→ 笔画图层。
+ * 笔画单独画在一张透明图层上，橡皮擦用 CLEAR 混合擦除该层像素，露出下方底图 / 白纸，
+ * 因此屏幕预览（独立离屏图层）与导出结果表现一致。
+ */
+object DrawingRenderer {
+
+    fun render(document: DrawingDocument, background: Bitmap?): Bitmap {
+        val width = CanvasSpec.WIDTH
+        val height = CanvasSpec.HEIGHT
+        val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        canvas.drawColor(android.graphics.Color.WHITE)
+
+        if (background != null && !background.isRecycled) {
+            val fit = ImageFit.fitCenter(background.width, background.height, width.toFloat(), height.toFloat())
+            val dst = RectF(fit.left, fit.top, fit.left + fit.width, fit.top + fit.height)
+            canvas.drawBitmap(background, null, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        }
+
+        if (document.strokes.isNotEmpty()) {
+            val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                val layerCanvas = Canvas(layer)
+                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                }
+                val clearXfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+                document.strokes.forEach { stroke ->
+                    drawStroke(layerCanvas, stroke, strokePaint, dotPaint, clearXfermode)
+                }
+                canvas.drawBitmap(layer, 0f, 0f, null)
+            } finally {
+                layer.recycle()
+            }
+        }
+        return result
+    }
+
+    fun encodePng(bitmap: Bitmap): ByteArray {
+        val out = ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+            throw IOException("PNG 编码失败")
+        }
+        return out.toByteArray()
+    }
+
+    private fun drawStroke(
+        canvas: Canvas,
+        stroke: Stroke,
+        strokePaint: Paint,
+        dotPaint: Paint,
+        clearXfermode: PorterDuffXfermode,
+    ) {
+        val points = stroke.points
+        if (points.isEmpty()) return
+        val erase = stroke.tool == PaintTool.ERASER
+        val xfermode = if (erase) clearXfermode else null
+        val color = if (erase) android.graphics.Color.BLACK else stroke.colorArgb
+
+        if (points.size == 1) {
+            dotPaint.xfermode = xfermode
+            dotPaint.color = color
+            canvas.drawCircle(points[0].x, points[0].y, stroke.width / 2f, dotPaint)
+            return
+        }
+
+        strokePaint.xfermode = xfermode
+        strokePaint.color = color
+        strokePaint.strokeWidth = stroke.width
+        val path = Path()
+        path.moveTo(points[0].x, points[0].y)
+        if (points.size == 2) {
+            path.lineTo(points[1].x, points[1].y)
+        } else {
+            for (index in 1 until points.size - 1) {
+                val midX = (points[index].x + points[index + 1].x) / 2f
+                val midY = (points[index].y + points[index + 1].y) / 2f
+                path.quadTo(points[index].x, points[index].y, midX, midY)
+            }
+            val last = points.last()
+            path.lineTo(last.x, last.y)
+        }
+        canvas.drawPath(path, strokePaint)
+    }
+}
