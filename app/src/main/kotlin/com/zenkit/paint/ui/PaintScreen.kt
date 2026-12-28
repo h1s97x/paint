@@ -5,6 +5,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -57,6 +62,7 @@ import com.zenkit.paint.ui.components.PaintIconButton
 import com.zenkit.paint.ui.components.PaintIcons
 import com.zenkit.paint.ui.components.ToolSegmentButton
 import com.zenkit.paint.ui.theme.LocalPaintPalette
+import com.zenkit.paint.ui.theme.PaintMotion
 import com.zenkit.paint.ui.theme.PaintShapes
 
 /** 画图主界面：顶栏操作 + 画布 + 底部工具面板（工具 / 历史 / 清空 / 调色板 / 粗细）。 */
@@ -175,16 +181,11 @@ fun PaintScreen(
                         onStrokeEnd = viewModel::finishStroke,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    if (state.canvasEmpty) {
-                        Text(
-                            text = "在画布上拖动即可开始画图",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.muted.copy(alpha = 0.75f),
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(16.dp),
-                        )
-                    }
+                    // 首笔落下即淡出，清空 / 撤销回空画布时再轻弹淡入
+                    CanvasEmptyHint(
+                        visible = state.canvasEmpty,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
                 }
             }
 
@@ -302,8 +303,12 @@ fun PaintScreen(
             }
         }
 
-        // 导出 / 读图处理中遮罩：拦截期间的触摸
-        if (state.busy) {
+        // 导出 / 读图处理中遮罩：淡入淡出，显示期间拦截触摸
+        AnimatedVisibility(
+            visible = state.busy,
+            enter = fadeIn(tween(PaintMotion.Fast)),
+            exit = fadeOut(tween(PaintMotion.Medium)),
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -368,6 +373,32 @@ fun PaintScreen(
                 viewModel.removeBackground()
             },
             onDismiss = { showBackgroundMenu = false },
+        )
+    }
+}
+
+/** 空白画布提示：独立于 Column / Box 作用域，避免与 ColumnScope.AnimatedVisibility 重载冲突。 */
+@Composable
+private fun CanvasEmptyHint(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPaintPalette.current
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(tween(PaintMotion.Medium, easing = PaintMotion.Standard)) +
+            scaleIn(
+                initialScale = 0.94f,
+                animationSpec = tween(PaintMotion.Slow, easing = PaintMotion.Standard),
+            ),
+        exit = fadeOut(tween(PaintMotion.Fast)),
+    ) {
+        Text(
+            text = "在画布上拖动即可开始画图",
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.muted.copy(alpha = 0.75f),
+            modifier = Modifier.padding(16.dp),
         )
     }
 }

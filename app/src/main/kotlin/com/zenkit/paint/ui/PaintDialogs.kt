@@ -1,5 +1,7 @@
 package com.zenkit.paint.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +40,7 @@ import com.zenkit.paint.domain.ColorMath
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.ThemeMode
 import com.zenkit.paint.ui.theme.LocalPaintPalette
+import com.zenkit.paint.ui.theme.PaintMotion
 import com.zenkit.paint.ui.theme.PaintShapes
 import kotlin.math.roundToInt
 
@@ -51,6 +54,12 @@ fun ColorPickerDialog(
     val palette = LocalPaintPalette.current
     var hsv by remember { mutableStateOf(ColorMath.argbToHsv(ColorPalette.opaque(initialArgb))) }
     val currentArgb = ColorMath.hsvToArgb(hsv.hue, hsv.saturation, hsv.value)
+    // 拖动色相 / 饱和度 / 明度时，预览色块用短缓动跟随，避免生硬跳变
+    val previewColor by animateColorAsState(
+        targetValue = Color(currentArgb),
+        animationSpec = tween(PaintMotion.Fast, easing = PaintMotion.Standard),
+        label = "colorPickerPreview",
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -66,7 +75,7 @@ fun ColorPickerDialog(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(Color(currentArgb))
+                            .background(previewColor)
                             .border(1.dp, palette.hairline, CircleShape),
                     )
                     Spacer(Modifier.width(12.dp))
