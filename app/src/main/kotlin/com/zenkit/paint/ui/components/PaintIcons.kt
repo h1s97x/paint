@@ -175,4 +175,13 @@ object PaintIcons {
             lineTo(19f, 12f)
         }
     }
+
+    /** 选中对勾：色块、单选列表用。 */
+    val Check: ImageVector by lazy {
+        strokeIcon("Check") {
+            moveTo(5f, 12.6f)
+            lineTo(10f, 17.4f)
+            lineTo(19f, 7.2f)
+        }
+    }
 }
