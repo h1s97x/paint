@@ -44,4 +44,10 @@ class ExportNamingTest {
     fun uniqueNameHandlesNamesWithoutExtension() {
         assertEquals("画图_2", ExportNaming.uniqueName("画图") { it == "画图" || it == "画图_1" })
     }
+
+    @Test
+    fun uniqueNameKeepsStemWithMultipleDots() {
+        val taken = setOf("a.b.png", "a.b_1.png")
+        assertEquals("a.b_2.png", ExportNaming.uniqueName("a.b.png") { it in taken })
+    }
 }

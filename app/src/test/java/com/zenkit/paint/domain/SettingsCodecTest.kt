@@ -94,4 +94,21 @@ class SettingsCodecTest {
         assertEquals(false, SettingsCodec.decode("theme=DARK;help=yes").helpSeen)
         assertEquals(false, SettingsCodec.decode("theme=DARK").helpSeen)
     }
+
+    @Test
+    fun nonFiniteWidthsFallBackSafely() {
+        assertEquals(BrushSizes.DEFAULT, SettingsCodec.decode("width=NaN").brushWidth)
+        assertEquals(BrushSizes.MAX, SettingsCodec.decode("width=Infinity").brushWidth)
+        assertEquals(BrushSizes.MIN, SettingsCodec.decode("width=-Infinity").brushWidth)
+    }
+
+    @Test
+    fun duplicateAndMalformedSegmentsAreTolerated() {
+        val decoded = SettingsCodec.decode(";theme=DARK;theme=LIGHT;=ignored;paper=CREAM;help=true;;")
+        assertEquals(ThemeMode.LIGHT, decoded.themeMode)
+        assertEquals(PaperStyle.CREAM, decoded.paperStyle)
+        assertEquals(true, decoded.helpSeen)
+        assertEquals(PaintTool.PEN, decoded.tool)
+        assertEquals(ColorPalette.DEFAULT, decoded.brushColorArgb)
+    }
 }
