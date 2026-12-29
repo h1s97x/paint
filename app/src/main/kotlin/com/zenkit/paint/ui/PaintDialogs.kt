@@ -1,7 +1,13 @@
 package com.zenkit.paint.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -11,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,7 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -671,6 +684,82 @@ fun ExportDialog(
     )
 }
 
+/** 帮助弹窗内的手势演示：循环播放一笔 S 形曲线，指尖跟随笔迹前进。 */
+@Composable
+private fun HelpGestureDemo() {
+    val palette = LocalPaintPalette.current
+    val progress by rememberInfiniteTransition(label = "helpGestureDemo").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1800, delayMillis = 260, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "helpGestureProgress",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(92.dp)
+            .clip(PaintShapes.Control)
+            .background(palette.surfaceAlt)
+            .border(1.dp, palette.hairline, PaintShapes.Control)
+            .semantics { contentDescription = "手势演示：按住画布拖动即可落笔" },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val guide = Path().apply {
+                moveTo(size.width * 0.12f, size.height * 0.64f)
+                cubicTo(
+                    size.width * 0.34f,
+                    size.height * 0.14f,
+                    size.width * 0.60f,
+                    size.height * 0.88f,
+                    size.width * 0.88f,
+                    size.height * 0.34f,
+                )
+            }
+            drawPath(
+                path = guide,
+                color = palette.hairline,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+            )
+            val measure = PathMeasure()
+            measure.setPath(guide, false)
+            val length = measure.length
+            if (length > 0f && progress > 0f) {
+                val drawn = Path()
+                measure.getSegment(0f, length * progress.coerceIn(0f, 1f), drawn, true)
+                drawPath(
+                    path = drawn,
+                    color = Color(ColorPalette.DEFAULT),
+                    style = Stroke(
+                        width = 9.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            }
+            val tip = Offset(
+                x = size.width * 0.12f,
+                y = size.height * 0.64f,
+            )
+            if (length > 0f && progress > 0f) {
+                val position = measure.getPosition(length * progress.coerceIn(0f, 1f))
+                drawCircle(color = palette.accent.copy(alpha = 0.22f), radius = 11.dp.toPx(), center = position)
+                drawCircle(color = palette.accent, radius = 5.dp.toPx(), center = position)
+            } else {
+                drawCircle(color = palette.accent, radius = 5.dp.toPx(), center = tip)
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "手势演示：按住画布拖动落笔，松手即完成一笔。",
+        style = MaterialTheme.typography.bodySmall,
+        color = palette.muted,
+    )
+}
+
 /** 应用内帮助与手势引导：首次打开自动展示一次，之后可从顶栏问号按钮再次查看。 */
 @Composable
 fun HelpDialog(
@@ -704,6 +793,8 @@ fun HelpDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
+                HelpGestureDemo()
+                Spacer(Modifier.height(12.dp))
                 sections.forEachIndexed { index, (title, body) ->
                     if (index > 0) Spacer(Modifier.height(10.dp))
                     Text(
