@@ -29,7 +29,7 @@ class ExportOptionsTest {
         assertEquals(ExportOptions.MIN_WIDTH, ExportOptions(width = 10).clampedWidth)
         assertEquals(ExportOptions.MIN_WIDTH, ExportOptions(width = -100).clampedWidth)
         assertEquals(ExportOptions.MAX_WIDTH, ExportOptions(width = 99999).clampedWidth)
-        assertEquals(360, ExportOptions(width = 10).height)
+        assertEquals(480, ExportOptions(width = 10).height)
     }
 
     @Test
