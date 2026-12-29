@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to ZenKit Paint will be documented in this file.
+All notable changes to Paint will be documented in this file.
 
 The format is based on Keep a Changelog.
 
