@@ -57,22 +57,30 @@ class PaintViewModel(
     val settings: StateFlow<PaintSettings> = settingsStore.settings
 
     init {
+        // 恢复上次使用的画笔工具、颜色与粗细（草稿只保存笔画，画笔参数属于个人偏好）
+        val saved = settingsStore.settings.value
+        session.selectTool(saved.tool)
+        session.selectColor(saved.brushColorArgb)
+        session.selectBrushWidth(saved.brushWidth)
         publish()
         restoreDraft()
     }
 
     fun selectTool(tool: PaintTool) {
         session.selectTool(tool)
+        settingsStore.setBrushTool(tool)
         publish()
     }
 
     fun selectColor(argb: Int) {
         session.selectColor(argb)
+        settingsStore.setBrushColor(argb)
         publish()
     }
 
     fun selectBrushWidth(width: Float) {
         session.selectBrushWidth(width)
+        settingsStore.setBrushWidth(width)
         publish()
     }
 

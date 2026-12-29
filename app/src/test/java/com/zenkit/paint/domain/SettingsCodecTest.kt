@@ -7,9 +7,14 @@ class SettingsCodecTest {
 
     @Test
     fun defaultSettingsAreSystemTheme() {
-        assertEquals(PaintSettings(ThemeMode.SYSTEM), SettingsCodec.decode(null))
-        assertEquals(PaintSettings(ThemeMode.SYSTEM), SettingsCodec.decode(""))
-        assertEquals(PaintSettings(ThemeMode.SYSTEM), SettingsCodec.decode("UNKNOWN"))
+        val defaults = PaintSettings()
+        assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
+        assertEquals(PaintTool.PEN, defaults.tool)
+        assertEquals(ColorPalette.DEFAULT, defaults.brushColorArgb)
+        assertEquals(BrushSizes.DEFAULT, defaults.brushWidth)
+        assertEquals(defaults, SettingsCodec.decode(null))
+        assertEquals(defaults, SettingsCodec.decode(""))
+        assertEquals(defaults, SettingsCodec.decode("UNKNOWN"))
     }
 
     @Test
@@ -17,7 +22,7 @@ class SettingsCodecTest {
         ThemeMode.entries.forEach { mode ->
             val settings = PaintSettings(themeMode = mode)
             val encoded = SettingsCodec.encode(settings)
-            assertEquals(mode.name, encoded)
+            assertEquals("theme=${mode.name}", encoded.substringBefore(";"))
             assertEquals(settings, SettingsCodec.decode(encoded))
         }
     }
@@ -32,5 +37,43 @@ class SettingsCodecTest {
         assertEquals(ThemeMode.LIGHT, ThemeMode.fromName("LIGHT"))
         assertEquals(ThemeMode.SYSTEM, ThemeMode.fromName("light"))
         assertEquals(ThemeMode.SYSTEM, ThemeMode.fromName(null))
+        assertEquals(PaintTool.ERASER, PaintTool.fromName("ERASER"))
+        assertEquals(PaintTool.PEN, PaintTool.fromName("eraser"))
+        assertEquals(PaintTool.PEN, PaintTool.fromName(null))
+    }
+
+    @Test
+    fun brushSettingsRoundTrip() {
+        val settings = PaintSettings(
+            themeMode = ThemeMode.LIGHT,
+            tool = PaintTool.ERASER,
+            brushColorArgb = 0xFFE53935.toInt(),
+            brushWidth = 27.5f,
+        )
+        assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+    }
+
+    @Test
+    fun decodeIgnoresUnknownKeysAndInvalidValues() {
+        val decoded = SettingsCodec.decode("theme=DARK;tool=SPRAY;color=not-a-color;width=abc;extra=1")
+        assertEquals(PaintSettings(themeMode = ThemeMode.DARK), decoded)
+    }
+
+    @Test
+    fun decodeClampsWidthAndMakesColorOpaque() {
+        val decoded = SettingsCodec.decode("theme=SYSTEM;tool=ERASER;color=#E53935;width=999")
+        assertEquals(PaintTool.ERASER, decoded.tool)
+        assertEquals(0xFFE53935.toInt(), decoded.brushColorArgb)
+        assertEquals(BrushSizes.MAX, decoded.brushWidth)
+        assertEquals(BrushSizes.MIN, SettingsCodec.decode("width=-3").brushWidth)
+    }
+
+    @Test
+    fun decodeToleratesMissingFieldsAndWhitespace() {
+        val decoded = SettingsCodec.decode(" theme = LIGHT ; tool = PEN ; color = #fff ; width = 18.5 ")
+        assertEquals(ThemeMode.LIGHT, decoded.themeMode)
+        assertEquals(PaintTool.PEN, decoded.tool)
+        assertEquals(0xFFFFFFFF.toInt(), decoded.brushColorArgb)
+        assertEquals(18.5f, decoded.brushWidth)
     }
 }

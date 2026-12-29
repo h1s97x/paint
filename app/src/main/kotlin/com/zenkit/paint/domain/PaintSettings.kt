@@ -11,15 +11,44 @@ enum class ThemeMode {
     }
 }
 
-/** 画图本地设置（当前仅外观模式）。 */
+/** 画图本地设置：外观模式 + 画笔工具、颜色与粗细（下次启动继续沿用）。 */
 data class PaintSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val tool: PaintTool = PaintTool.PEN,
+    val brushColorArgb: Int = ColorPalette.DEFAULT,
+    val brushWidth: Float = BrushSizes.DEFAULT,
 )
 
-/** 设置编解码：以单行字符串持久化，便于在 SharedPreferences 中稳定读写与单测。 */
+/**
+ * 设置编解码：以单行 key=value 字符串持久化，便于在 SharedPreferences 中稳定读写与单测。
+ * 兼容早期仅保存主题名称（如 "DARK"）的旧格式；缺省 / 非法字段各自回退默认值，不整体丢弃。
+ */
 object SettingsCodec {
-    fun encode(settings: PaintSettings): String = settings.themeMode.name
+    fun encode(settings: PaintSettings): String = listOf(
+        "theme=${settings.themeMode.name}",
+        "tool=${settings.tool.name}",
+        "color=${ColorPalette.hex(settings.brushColorArgb)}",
+        "width=${BrushSizes.clamp(settings.brushWidth)}",
+    ).joinToString(";")
 
-    fun decode(raw: String?): PaintSettings =
-        PaintSettings(themeMode = ThemeMode.fromName(raw?.trim()))
+    fun decode(raw: String?): PaintSettings {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return PaintSettings()
+        // 旧格式：整串就是主题名
+        if (!text.contains('=')) return PaintSettings(themeMode = ThemeMode.fromName(text))
+        val fields = buildMap {
+            text.split(';').forEach { part ->
+                val index = part.indexOf('=')
+                if (index > 0) {
+                    put(part.substring(0, index).trim(), part.substring(index + 1).trim())
+                }
+            }
+        }
+        return PaintSettings(
+            themeMode = ThemeMode.fromName(fields["theme"]),
+            tool = PaintTool.fromName(fields["tool"]),
+            brushColorArgb = fields["color"]?.let(ColorPalette::parseHex) ?: ColorPalette.DEFAULT,
+            brushWidth = fields["width"]?.toFloatOrNull()?.let(BrushSizes::clamp) ?: BrushSizes.DEFAULT,
+        )
+    }
 }

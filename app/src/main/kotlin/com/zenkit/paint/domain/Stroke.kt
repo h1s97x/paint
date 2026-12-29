@@ -3,7 +3,11 @@ package com.zenkit.paint.domain
 /** 画笔工具：普通笔刷与橡皮擦。 */
 enum class PaintTool {
     PEN,
-    ERASER,
+    ERASER;
+
+    companion object {
+        fun fromName(name: String?): PaintTool = entries.firstOrNull { it.name == name } ?: PEN
+    }
 }
 
 /** 逻辑画布坐标系中的一个采样点（原点在画布左上角）。 */
