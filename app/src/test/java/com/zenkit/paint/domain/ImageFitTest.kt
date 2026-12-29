@@ -49,4 +49,16 @@ class ImageFitTest {
         assertEquals(1080f, fit.width)
         assertEquals(1440f, fit.height)
     }
+
+    @Test
+    fun nonFiniteDestinationCollapsesToZeroArea() {
+        val nanWidth = ImageFit.fitCenter(100, 100, Float.NaN, 1440f)
+        assertEquals(0f, nanWidth.width)
+        assertEquals(1440f, nanWidth.height)
+        val nanHeight = ImageFit.fitCenter(100, 100, 1080f, Float.NaN)
+        assertEquals(1080f, nanHeight.width)
+        assertEquals(0f, nanHeight.height)
+        val infinite = ImageFit.fitCenter(100, 100, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+        assertEquals(FitRect(0f, 0f, 0f, 0f), infinite)
+    }
 }

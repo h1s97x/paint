@@ -32,4 +32,14 @@ class LayoutPolicyTest {
         assertEquals(0f, LayoutPolicy.canvasWidth(0f, 400f))
         assertEquals(0f, LayoutPolicy.canvasWidth(400f, -1f))
     }
+
+    @Test
+    fun nonFiniteConstraintsReturnSafeValues() {
+        assertFalse(LayoutPolicy.isWide(Float.NaN))
+        assertEquals(0f, LayoutPolicy.sidePanelWidth(Float.NaN))
+        assertEquals(0f, LayoutPolicy.sidePanelWidth(Float.POSITIVE_INFINITY))
+        assertEquals(0f, LayoutPolicy.canvasWidth(Float.NaN, 400f))
+        assertEquals(0f, LayoutPolicy.canvasWidth(400f, Float.NaN))
+        assertEquals(0f, LayoutPolicy.canvasWidth(Float.POSITIVE_INFINITY, 400f))
+    }
 }

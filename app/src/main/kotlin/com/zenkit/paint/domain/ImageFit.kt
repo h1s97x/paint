@@ -12,15 +12,17 @@ data class FitRect(
 object ImageFit {
 
     fun fitCenter(srcWidth: Int, srcHeight: Int, dstWidth: Float, dstHeight: Float): FitRect {
-        if (srcWidth <= 0 || srcHeight <= 0 || dstWidth <= 0f || dstHeight <= 0f) {
-            return FitRect(0f, 0f, dstWidth.coerceAtLeast(0f), dstHeight.coerceAtLeast(0f))
+        val safeDstWidth = if (dstWidth.isFinite() && dstWidth > 0f) dstWidth else 0f
+        val safeDstHeight = if (dstHeight.isFinite() && dstHeight > 0f) dstHeight else 0f
+        if (srcWidth <= 0 || srcHeight <= 0 || safeDstWidth <= 0f || safeDstHeight <= 0f) {
+            return FitRect(0f, 0f, safeDstWidth, safeDstHeight)
         }
-        val scale = minOf(dstWidth / srcWidth, dstHeight / srcHeight)
+        val scale = minOf(safeDstWidth / srcWidth, safeDstHeight / srcHeight)
         val width = srcWidth * scale
         val height = srcHeight * scale
         return FitRect(
-            left = (dstWidth - width) / 2f,
-            top = (dstHeight - height) / 2f,
+            left = (safeDstWidth - width) / 2f,
+            top = (safeDstHeight - height) / 2f,
             width = width,
             height = height,
         )

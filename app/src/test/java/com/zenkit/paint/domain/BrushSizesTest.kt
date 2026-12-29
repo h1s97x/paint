@@ -35,4 +35,12 @@ class BrushSizesTest {
         assertEquals(BrushSizes.MIN, BrushSizes.fromFraction(-1f))
         assertEquals(BrushSizes.MAX, BrushSizes.fromFraction(3f))
     }
+
+    @Test
+    fun nanFractionFallsBackToDefaultWidth() {
+        assertEquals(BrushSizes.DEFAULT, BrushSizes.fromFraction(Float.NaN))
+        assertEquals(BrushSizes.fraction(BrushSizes.DEFAULT), BrushSizes.fraction(Float.NaN), 0.001f)
+        assertEquals(BrushSizes.MAX, BrushSizes.clamp(Float.POSITIVE_INFINITY))
+        assertEquals(BrushSizes.MIN, BrushSizes.clamp(Float.NEGATIVE_INFINITY))
+    }
 }

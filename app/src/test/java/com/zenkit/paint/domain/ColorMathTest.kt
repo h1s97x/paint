@@ -112,6 +112,20 @@ class ColorMathTest {
         assertEquals(0xFF123456.toInt(), ColorPalette.opaque(0xFF123456.toInt()))
     }
 
+    @Test
+    fun hsvToArgbHandlesNaNChannelsWithoutThrowing() {
+        assertEquals(0xFFFF0000.toInt(), ColorMath.hsvToArgb(Float.NaN, 1f, 1f))
+        assertEquals(0xFFFFFFFF.toInt(), ColorMath.hsvToArgb(0f, Float.NaN, 1f))
+        assertEquals(0xFF000000.toInt(), ColorMath.hsvToArgb(0f, 1f, Float.NaN))
+        assertEquals(0xFF000000.toInt(), ColorMath.hsvToArgb(Float.NaN, Float.NaN, Float.NaN))
+    }
+
+    @Test
+    fun hsvToArgbHandlesInfiniteChannels() {
+        assertEquals(0xFFFF0000.toInt(), ColorMath.hsvToArgb(0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY))
+        assertEquals(0xFF000000.toInt(), ColorMath.hsvToArgb(0f, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY))
+    }
+
     private fun red(argb: Int) = (argb shr 16) and 0xFF
     private fun green(argb: Int) = (argb shr 8) and 0xFF
     private fun blue(argb: Int) = argb and 0xFF

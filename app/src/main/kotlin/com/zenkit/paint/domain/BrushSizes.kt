@@ -19,6 +19,9 @@ object BrushSizes {
     /** 笔宽换算为 0..1 的滑杆位置。 */
     fun fraction(width: Float): Float = (clamp(width) - MIN) / (MAX - MIN)
 
-    /** 滑杆位置换算回笔宽。 */
-    fun fromFraction(fraction: Float): Float = MIN + fraction.coerceIn(0f, 1f) * (MAX - MIN)
+    /** 滑杆位置换算回笔宽；NaN 回退默认笔宽，避免污染文档与草稿。 */
+    fun fromFraction(fraction: Float): Float {
+        if (fraction.isNaN()) return DEFAULT
+        return MIN + fraction.coerceIn(0f, 1f) * (MAX - MIN)
+    }
 }

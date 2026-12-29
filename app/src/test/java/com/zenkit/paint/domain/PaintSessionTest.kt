@@ -294,4 +294,38 @@ class PaintSessionTest {
         assertEquals(3, undone)
         assertEquals(2, session.document.strokes.size)
     }
+
+    @Test
+    fun nonFinitePointsAreIgnored() {
+        val session = session()
+        session.startStroke(StrokePoint(Float.NaN, 10f))
+        assertNull(session.activeStroke)
+        session.startStroke(StrokePoint(10f, Float.NaN))
+        assertNull(session.activeStroke)
+
+        session.startStroke(StrokePoint(10f, 10f))
+        session.extendStroke(StrokePoint(Float.NaN, 20f))
+        session.extendStroke(StrokePoint(20f, Float.POSITIVE_INFINITY))
+        session.extendStroke(StrokePoint(30f, 30f))
+        session.finishStroke()
+
+        val points = session.document.strokes.single().points
+        assertEquals(listOf(StrokePoint(10f, 10f), StrokePoint(30f, 30f)), points)
+        assertTrue(points.all { it.x.isFinite() && it.y.isFinite() })
+    }
+
+    @Test
+    fun clearCancelsActiveStrokeAndUndoRestoresPreviousDocument() {
+        val session = session()
+        session.drawStroke(1f to 1f, 10f to 10f)
+        session.startStroke(StrokePoint(20f, 20f))
+        assertNotNull(session.activeStroke)
+        assertTrue(session.clear())
+        assertNull(session.activeStroke)
+        assertTrue(session.document.isEmpty)
+        assertTrue(session.undo())
+        assertEquals(1, session.document.strokes.size)
+        session.redo()
+        assertTrue(session.document.isEmpty)
+    }
 }

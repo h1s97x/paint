@@ -17,8 +17,8 @@ object ColorMath {
 
     fun hsvToArgb(hue: Float, saturation: Float, value: Float): Int {
         val h = ((((if (hue.isNaN()) 0f else hue) % 360f) + 360f) % 360f) / 60f
-        val s = saturation.coerceIn(0f, 1f)
-        val v = value.coerceIn(0f, 1f)
+        val s = if (saturation.isNaN()) 0f else saturation.coerceIn(0f, 1f)
+        val v = if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
         val c = v * s
         val x = c * (1f - abs(h % 2f - 1f))
         val m = v - c

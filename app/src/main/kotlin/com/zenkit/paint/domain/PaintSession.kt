@@ -47,6 +47,7 @@ class PaintSession(
     }
 
     fun startStroke(point: StrokePoint) {
+        if (!point.x.isFinite() || !point.y.isFinite()) return
         if (activeStroke != null) finishStroke()
         activeStroke = Stroke(
             tool = tool,
@@ -58,6 +59,7 @@ class PaintSession(
 
     fun extendStroke(point: StrokePoint) {
         val current = activeStroke ?: return
+        if (!point.x.isFinite() || !point.y.isFinite()) return
         val clamped = point.clampToCanvas()
         val last = current.points.last()
         val dx = clamped.x - last.x

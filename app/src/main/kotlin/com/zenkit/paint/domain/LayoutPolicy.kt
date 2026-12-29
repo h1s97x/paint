@@ -10,12 +10,13 @@ object LayoutPolicy {
 
     /** 宽屏侧栏宽度：固定 340dp，但不超过总宽的 42%，避免小尺寸横屏把画布挤没。 */
     fun sidePanelWidth(totalWidthDp: Float): Float {
-        if (totalWidthDp <= 0f) return 0f
+        if (!totalWidthDp.isFinite() || totalWidthDp <= 0f) return 0f
         return SIDE_PANEL_WIDTH_DP.coerceAtMost(totalWidthDp * 0.42f)
     }
 
     /** 在可用区域内按画布比例（3:4）约束最大可绘制宽度，宽高任一受限都不越界。 */
     fun canvasWidth(contentWidthDp: Float, contentHeightDp: Float): Float {
+        if (!contentWidthDp.isFinite() || !contentHeightDp.isFinite()) return 0f
         if (contentWidthDp <= 0f || contentHeightDp <= 0f) return 0f
         return minOf(contentWidthDp, contentHeightDp * CanvasSpec.ASPECT_RATIO)
     }
