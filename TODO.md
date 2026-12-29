@@ -7,7 +7,7 @@
 - [x] 工程骨架、领域层与 114 项 JVM 单测（14 个测试类）
 - [x] 数据层（底图解码含 Android 8.x EXIF 方向校正、PNG / 透明 PNG / JPG 与多尺寸渲染、MediaStore / FileProvider 导出、设置持久化、草稿本地存储）
 - [x] 画作草稿自动保存与启动恢复（含撤销 / 重做历史与底图；清空画布即清除草稿）
-- [x] 界面层（画布、工具面板、取色弹窗、清空确认、底图、保存格式与尺寸选择、分享、外观三态与纸面风格、使用帮助、配置重建保留弹窗与导出选择）
+- [x] 界面层（画布、工具面板、取色弹窗、清空确认、底图、保存格式与尺寸选择、分享、外观三态与纸面风格、使用帮助含手势演示动画、配置重建保留弹窗与导出选择）
 - [x] 设置持久化：主题、纸面风格、画笔工具、颜色、粗细与帮助已读标记
 - [x] 响应式布局：横屏 / 平板（>= 600dp）左侧画布 + 右侧工具面板，窄屏保持纵向
 - [x] ColorOS 风格视觉与动效升级（分层明暗色板、圆角与字阶、启动窗明暗背景、按压回弹、触感反馈、错峰入场、弹窗层次、空态与加载态）
@@ -18,7 +18,7 @@
 
 ## 验证状态
 
-环境：此前实测在 API 36 模拟器 `CnbPocket_API36`（emulator-5554，1080×2400），debug 包 `com.zenkit.paint`。本轮（设置持久化、纸面风格、Android 8.x EXIF、导出格式与尺寸、使用帮助、无障碍语义、横屏 / 宽屏布局、草稿撤销重做历史持久化、配置重建状态保留）按安排只做纯代码改动、JVM 单测与 `:app:assembleDebug`，未开模拟器、未建 AVD、未做上机实测；JVM 单测 14 个测试类共 114 项全部通过（新增 `DraftSnapshotTest` 15 项覆盖快照往返、笔画去重、v1 兼容、CRLF、畸形数据与历史截断；健壮性轮次补充 10 项覆盖 HSV 非有限通道、NaN / Infinity 笔宽与布局约束、底图目标尺寸非有限值、设置重复 / 畸形段、非有限落笔点与清空竞态、多点文件名去重；此前新增 `PaperStyleTest` 3 项、`ExifOrientationTest` 4 项、`ExportOptionsTest` 6 项、`PaintA11yTest` 5 项、`LayoutPolicyTest` 3 项，并扩充 `ExportNamingTest`、`SettingsCodecTest`）。非有限输入（落笔坐标、HSV 通道、笔宽、布局与底图尺寸）均已安全兜底，草稿读取增加 8 MB 体积保护并清理残留 `.tmp`，导出 / 分享写入失败会删除残缺文件。
+环境：此前实测在 API 36 模拟器 `CnbPocket_API36`（emulator-5554，1080×2400），debug 包 `com.zenkit.paint`。本轮（设置持久化、纸面风格、Android 8.x EXIF、导出格式与尺寸、使用帮助与手势演示动画、无障碍语义、横屏 / 宽屏布局、草稿撤销重做历史持久化、配置重建状态保留）按安排只做纯代码改动、JVM 单测与 `:app:assembleDebug`，未开模拟器、未建 AVD、未做上机实测；JVM 单测 14 个测试类共 114 项全部通过（新增 `DraftSnapshotTest` 15 项覆盖快照往返、笔画去重、v1 兼容、CRLF、畸形数据与历史截断；健壮性轮次补充 10 项覆盖 HSV 非有限通道、NaN / Infinity 笔宽与布局约束、底图目标尺寸非有限值、设置重复 / 畸形段、非有限落笔点与清空竞态、多点文件名去重；此前新增 `PaperStyleTest` 3 项、`ExifOrientationTest` 4 项、`ExportOptionsTest` 6 项、`PaintA11yTest` 5 项、`LayoutPolicyTest` 3 项，并扩充 `ExportNamingTest`、`SettingsCodecTest`）。非有限输入（落笔坐标、HSV 通道、笔宽、布局与底图尺寸）均已安全兜底，草稿读取增加 8 MB 体积保护并清理残留 `.tmp`，导出 / 分享写入失败会删除残缺文件。
 
 此前已实测确认（依据此前截图、`uiautomator dump` 与设备文件 / MediaStore 查询；本轮未复跑）：
 
@@ -56,5 +56,5 @@
 - **历史上限**：撤销栈最多保留 100 步，超出丢弃最早快照；重做栈在新操作后清空。
 - **导出渲染无单测**：`DrawingRenderer` / `PaintingExporter` / `BackgroundLoader` / `DraftStore` 为 Android 依赖，未接入 Robolectric 或仪器化测试；JVM 单测覆盖 `domain/` 共 14 个测试类 114 项。导出线程未做超大画布 / 低内存设备的专项压测。
 - **触感反馈为尽力而为**：依赖系统 `View.performHapticFeedback`，部分设备 / 关闭触感设置时可能无反馈；`CLOCK_TICK` / `CONFIRM` 在 Android 11 以下回退为 `CONTEXT_CLICK`。
-- **未做**：英文与其他语言（界面文案目前硬编码中文，需先全量抽取字符串资源再翻译，改动面大，留待后续）、应用内手势演示动画（当前帮助为文字说明）、应用商店元数据、lint 基线、CI 与仪器化测试。
+- **未做**：英文与其他语言（界面文案目前硬编码中文，需先全量抽取字符串资源再翻译，改动面大，留待后续）、应用商店元数据、lint 基线、CI 与仪器化测试。
 - **未做真机验证**：仅在 API 36 模拟器上做过部分实测（见「验证状态」），本轮新增功能未上机；TalkBack 实际朗读、宽屏布局观感、不同国产 ROM 的 MediaStore 目录命名、启动窗背景、草稿历史恢复与配置重建实际行为未验证。

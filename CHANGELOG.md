@@ -29,6 +29,7 @@ The format is based on Keep a Changelog.
 - 草稿历史持久化（`paint-draft-v2`）：新增 `PaintSnapshot`，`PaintSession` 提供 `snapshot()` / `restoreSnapshot()` 保留撤销 / 重做历史并取消未提交笔画；`DraftCodec` 新增 `encodeSnapshot` / `decodeSnapshot`（共享笔画去重表 + 各快照索引，兼容读取 v1 草稿，逐项校验索引、底图标识、数量与历史深度，畸形数据整体丢弃）；`DraftStore` 改为按底图 id 分文件存储 PNG 并清理未引用文件（兼容旧式单底图文件），缺失或损坏的底图仅移除引用并保留笔画；`PaintViewModel` 草稿恢复与保存改为整份会话快照，清空画布仍清除草稿；撤销 / 重做目标栈统一按 100 步上限截断。
 - 配置重建状态保留：`PaintScreen` 各弹窗开关、Android 8 / 9 待授权导出规格，以及 `ExportDialog` 的格式 / 尺寸选择与 `ColorPickerDialog` 的 HSV 数值改用 `rememberSaveable`，旋转屏幕 / 分屏 / 主题重建后弹窗与已选状态不丢失，权限弹窗期间重建也会按原规格继续保存。
 - 新增 `DraftSnapshotTest` 15 项单测（快照往返、笔画去重、v1 兼容、CRLF、畸形数据、历史栈截断与恢复后继续编辑）；健壮性轮次补充 10 项单测（非有限输入、设置畸形段、清空竞态与多点文件名去重）；本轮累计 JVM 单测 14 个测试类共 114 项。
+- 帮助弹窗手势演示动画：顶部新增循环播放的落笔轨迹演示，指尖圆点跟随 S 形曲线前进并保留静态引导线，附中文手势说明与读屏描述。
 
 ### Fixed
 
