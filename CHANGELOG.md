@@ -19,6 +19,19 @@ The format is based on Keep a Changelog.
 - 通用组件与交互升级：`Modifier.pressable` 统一按压弹簧回弹（0.86–0.96 缩放）、水波纹与触感反馈；`RevealOnEnter` 为顶栏、画布、底部面板与色块提供错峰淡入上浮入场；图标按钮、画笔 / 橡皮分段按钮、色块（选中圆环 + 勾选标记）、自定义取色入口与笔宽预览重做；新增 `PaintSnackbarHost`、`PaintEmptyState`、`PaintLoadingOverlay` 与统一 `PaintDialogAction` 弹窗按钮；触感按 `PaintHaptic`（TICK / CLICK / CONFIRM）分档，Android 11+ 使用 `CLOCK_TICK` / `CONTEXT_CLICK` / `CONFIRM`，更低版本回退到 `CONTEXT_CLICK`，异常静默忽略。
 - 画图主界面与弹窗升级：根背景改为明暗上下渐变，顶栏右侧操作收进圆角悬浮停靠条，画布加 20dp 圆角、描边与抬升阴影，底部面板改为 28dp 上沿抽屉并带抓手；自定义颜色、清空确认、底图与外观弹窗统一 26dp 圆角、圆形图标徽标与主 / 次 / 危险按钮层次，外观选项行带选中底色、描边与单选反馈；新增启动窗明暗背景资源（浅色 `values/colors.xml` #F7F8FA、深色 `values-night/colors.xml` #12141A），避免冷启动闪白或闪黑。
 - 画作草稿自动保存与恢复：新增 `DraftCodec`（纯 Kotlin，版本头 `paint-draft-v1`，记录笔画、工具、颜色、宽度、坐标与底图标识，拒绝损坏 / 非有限数 / 超限数据）与 `DraftStore`（应用私有目录原子写入，底图单独存 PNG）；`PaintSession.restoreDraft` 替换文档并清空撤销 / 重做历史；`PaintViewModel` 在每次笔画结束、撤销 / 重做、清空、底图变更后按版本号去重串行落盘，启动时自动恢复草稿并提示「已恢复上次画作」，清空画布即清除草稿文件；新增 `DraftCodecTest` 10 项与 `PaintSessionTest` 2 项单测，JVM 单测合计 8 个测试类 61 项。
+- 设置持久化扩展：`PaintSettings` / `SettingsCodec` 增加画笔工具、颜色、粗细与 `helpSeen` 字段，`PaintSettingsStore` 与 `PaintViewModel` 在启动时恢复上次工具 / 颜色 / 粗细并在切换时落盘，新增 `PaintTool.fromName` 与对应单测。
+- 纸面风格：新增 `PaperStyle`（白纸 / 米黄纸 / 深色纸）与 `PaperStyleTest`，外观弹窗增加纸面选择区，画布预览、空态提示与 `DrawingRenderer` 导出统一使用所选纸面底色。
+- 底图 EXIF 方向兼容：新增纯 Kotlin `ExifOrientation`（8 种方向、尺寸交换与角点变换）与 `ExifOrientationTest`；`BackgroundLoader` 在 Android 8.x 的 `BitmapFactory` 分支读取 `ExifInterface` 方向并用 `Matrix` 旋正 / 镜像照片，Android 9+ 继续走 `ImageDecoder`。
+- 导出格式与尺寸选项：新增 `ExportFormat`（PNG / 透明 PNG / JPG）、`ExportOptions`（宽度 360–2160，预设 720 / 1080 / 1440 / 2160 四档并保持 3:4 高度）与 `ExportOptionsTest`；保存前弹出 `ExportDialog` 选择格式与尺寸，`DrawingRenderer` 支持按目标尺寸缩放渲染、按格式编码 PNG / JPG，`PaintingExporter` 使用所选 MIME 写入相册，分享文件名与 MIME 跟随格式。
+- 应用内使用帮助：顶栏新增问号帮助按钮与 `HelpDialog`（画图、工具与颜色、底图与草稿、撤销与保存、外观与纸面五节）；设置新增 `helpSeen`，首次启动自动弹出一次，关闭后不再自动弹出，可随时再次打开。
+- 无障碍语义补全：新增 `PaintA11y` 与 `PaintA11yTest`，画布补充 `stateDescription`（纸面、笔画数、底图、当前工具 / 颜色 / 笔宽），预设色块与自定义色块补充中文颜色名与选中态，取色 HSV 滑杆与笔宽滑杆补充名称与当前值描述。
+- 横屏 / 平板宽屏自适应：移除 `MainActivity` 竖屏锁定，新增 `LayoutPolicy`（600dp 宽屏断点、侧栏宽度上限 42%、画布 3:4 等比约束）与 `LayoutPolicyTest`；`PaintScreen` 在宽屏切换为左侧画布 + 右侧工具面板，窄屏保持底部面板，`PaintApp` 同步收窄宽屏提示条底部留白。
+- 本轮累计 JVM 单测 13 个测试类共 89 项。
+
+### Fixed
+
+- Android 8.x 横拍 / 镜像底图不再以未旋转方向显示（读取 EXIF 方向后旋正）。
+- 深色主题下可选用深色纸面或米黄纸面，不再强制白纸；导出支持透明 PNG 与 JPG，不再局限于 1080×1440 白底 PNG。
 
 ## [0.0.1] - 2026-12-29
 
