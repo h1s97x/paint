@@ -26,12 +26,15 @@ The format is based on Keep a Changelog.
 - 应用内使用帮助：顶栏新增问号帮助按钮与 `HelpDialog`（画图、工具与颜色、底图与草稿、撤销与保存、外观与纸面五节）；设置新增 `helpSeen`，首次启动自动弹出一次，关闭后不再自动弹出，可随时再次打开。
 - 无障碍语义补全：新增 `PaintA11y` 与 `PaintA11yTest`，画布补充 `stateDescription`（纸面、笔画数、底图、当前工具 / 颜色 / 笔宽），预设色块与自定义色块补充中文颜色名与选中态，取色 HSV 滑杆与笔宽滑杆补充名称与当前值描述。
 - 横屏 / 平板宽屏自适应：移除 `MainActivity` 竖屏锁定，新增 `LayoutPolicy`（600dp 宽屏断点、侧栏宽度上限 42%、画布 3:4 等比约束）与 `LayoutPolicyTest`；`PaintScreen` 在宽屏切换为左侧画布 + 右侧工具面板，窄屏保持底部面板，`PaintApp` 同步收窄宽屏提示条底部留白。
-- 本轮累计 JVM 单测 13 个测试类共 89 项。
+- 草稿历史持久化（`paint-draft-v2`）：新增 `PaintSnapshot`，`PaintSession` 提供 `snapshot()` / `restoreSnapshot()` 保留撤销 / 重做历史并取消未提交笔画；`DraftCodec` 新增 `encodeSnapshot` / `decodeSnapshot`（共享笔画去重表 + 各快照索引，兼容读取 v1 草稿，逐项校验索引、底图标识、数量与历史深度，畸形数据整体丢弃）；`DraftStore` 改为按底图 id 分文件存储 PNG 并清理未引用文件（兼容旧式单底图文件），缺失或损坏的底图仅移除引用并保留笔画；`PaintViewModel` 草稿恢复与保存改为整份会话快照，清空画布仍清除草稿；撤销 / 重做目标栈统一按 100 步上限截断。
+- 配置重建状态保留：`PaintScreen` 各弹窗开关、Android 8 / 9 待授权导出规格，以及 `ExportDialog` 的格式 / 尺寸选择与 `ColorPickerDialog` 的 HSV 数值改用 `rememberSaveable`，旋转屏幕 / 分屏 / 主题重建后弹窗与已选状态不丢失，权限弹窗期间重建也会按原规格继续保存。
+- 新增 `DraftSnapshotTest` 15 项单测（快照往返、笔画去重、v1 兼容、CRLF、畸形数据、历史栈截断与恢复后继续编辑）；本轮累计 JVM 单测 14 个测试类共 104 项。
 
 ### Fixed
 
 - Android 8.x 横拍 / 镜像底图不再以未旋转方向显示（读取 EXIF 方向后旋正）。
 - 深色主题下可选用深色纸面或米黄纸面，不再强制白纸；导出支持透明 PNG 与 JPG，不再局限于 1080×1440 白底 PNG。
+- 旋转屏幕 / 分屏等配置重建不再关闭已打开的弹窗或丢失导出格式 / 尺寸、取色滑杆与待授权导出规格。
 
 ## [0.0.1] - 2026-12-29
 
