@@ -9,4 +9,5 @@ class AppContainer(context: Context) {
     val settingsStore: PaintSettingsStore by lazy { PaintSettingsStore(appContext) }
     val backgroundLoader: BackgroundLoader by lazy { BackgroundLoader(appContext) }
     val exporter: PaintingExporter by lazy { PaintingExporter(appContext) }
+    val draftStore: DraftStore by lazy { DraftStore(appContext) }
 }
