@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,13 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,17 +31,47 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zenkit.paint.domain.ColorMath
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.ThemeMode
+import com.zenkit.paint.ui.components.PaintDialogAction
+import com.zenkit.paint.ui.components.PaintDialogActionStyle
+import com.zenkit.paint.ui.components.PaintHaptic
+import com.zenkit.paint.ui.components.PaintIcons
+import com.zenkit.paint.ui.components.pressable
 import com.zenkit.paint.ui.theme.LocalPaintPalette
 import com.zenkit.paint.ui.theme.PaintMotion
 import com.zenkit.paint.ui.theme.PaintShapes
 import kotlin.math.roundToInt
+
+/** 弹窗标题图标徽章：浅色圆底 + 同色系图标。 */
+@Composable
+private fun DialogIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    background: Color,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
 
 /** 自定义颜色：HSV 三通道滑杆 + 实时色块与十六进制值。 */
 @Composable
@@ -65,12 +94,26 @@ fun ColorPickerDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         shape = PaintShapes.Panel,
+        icon = {
+            DialogIconBadge(
+                icon = PaintIcons.Brush,
+                tint = palette.onAccentSoft,
+                background = palette.accentSoft,
+            )
+        },
         title = {
             Text(text = "自定义颜色", style = MaterialTheme.typography.titleMedium, color = palette.text)
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PaintShapes.Control)
+                        .background(palette.surfaceAlt)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(
                         modifier = Modifier
                             .size(46.dp)
@@ -81,10 +124,14 @@ fun ColorPickerDialog(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(text = "当前颜色", style = MaterialTheme.typography.labelMedium, color = palette.muted)
-                        Text(text = ColorPalette.hex(currentArgb), style = MaterialTheme.typography.titleMedium, color = palette.text)
+                        Text(
+                            text = ColorPalette.hex(currentArgb),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.text,
+                        )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 ChannelSlider(
                     label = "色相",
                     value = hsv.hue,
@@ -109,14 +156,18 @@ fun ColorPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(currentArgb) }) {
-                Text(text = "确定", color = palette.onAccentSoft, fontWeight = FontWeight.SemiBold)
-            }
+            PaintDialogAction(
+                text = "确定",
+                onClick = { onConfirm(currentArgb) },
+                style = PaintDialogActionStyle.Primary,
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "取消", color = palette.muted)
-            }
+            PaintDialogAction(
+                text = "取消",
+                onClick = onDismiss,
+                style = PaintDialogActionStyle.Secondary,
+            )
         },
     )
 }
@@ -135,7 +186,7 @@ private fun ChannelSlider(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = palette.muted,
-            modifier = Modifier.width(42.dp),
+            modifier = Modifier.width(44.dp),
         )
         Slider(
             value = value,
@@ -145,7 +196,7 @@ private fun ChannelSlider(
             colors = SliderDefaults.colors(
                 thumbColor = palette.accent,
                 activeTrackColor = palette.accent,
-                inactiveTrackColor = palette.surfaceAlt,
+                inactiveTrackColor = palette.muted.copy(alpha = 0.24f),
                 activeTickColor = Color.Transparent,
                 inactiveTickColor = Color.Transparent,
             ),
@@ -171,6 +222,13 @@ fun ClearConfirmDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         shape = PaintShapes.Panel,
+        icon = {
+            DialogIconBadge(
+                icon = PaintIcons.Trash,
+                tint = palette.danger,
+                background = palette.dangerSoft,
+            )
+        },
         title = {
             Text(text = "清空画布？", style = MaterialTheme.typography.titleMedium, color = palette.text)
         },
@@ -182,14 +240,18 @@ fun ClearConfirmDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(text = "清空", color = palette.danger, fontWeight = FontWeight.SemiBold)
-            }
+            PaintDialogAction(
+                text = "清空",
+                onClick = onConfirm,
+                style = PaintDialogActionStyle.Danger,
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "取消", color = palette.muted)
-            }
+            PaintDialogAction(
+                text = "取消",
+                onClick = onDismiss,
+                style = PaintDialogActionStyle.Secondary,
+            )
         },
     )
 }
@@ -206,33 +268,50 @@ fun BackgroundDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         shape = PaintShapes.Panel,
+        icon = {
+            DialogIconBadge(
+                icon = PaintIcons.Image,
+                tint = palette.onAccentSoft,
+                background = palette.accentSoft,
+            )
+        },
         title = {
             Text(text = "底图", style = MaterialTheme.typography.titleMedium, color = palette.text)
         },
         text = {
-            Text(
-                text = "当前画布已设置底图。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.muted,
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "当前画布已设置底图。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.height(14.dp))
+                PaintDialogAction(
+                    text = "更换底图",
+                    onClick = onReplace,
+                    style = PaintDialogActionStyle.Primary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                PaintDialogAction(
+                    text = "移除底图",
+                    onClick = onRemove,
+                    style = PaintDialogActionStyle.Danger,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         },
         confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismiss) {
-                    Text(text = "取消", color = palette.muted)
-                }
-                TextButton(onClick = onRemove) {
-                    Text(text = "移除底图", color = palette.danger)
-                }
-                TextButton(onClick = onReplace) {
-                    Text(text = "更换底图", color = palette.onAccentSoft, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            PaintDialogAction(
+                text = "取消",
+                onClick = onDismiss,
+                style = PaintDialogActionStyle.Secondary,
+            )
         },
     )
 }
 
-/** 外观模式：跟随系统 / 浅色 / 深色。 */
+/** 外观模式：跟随系统 / 浅色 / 深色，选中项用暖色底 + 强调色描边标记。 */
 @Composable
 fun ThemeDialog(
     currentMode: ThemeMode,
@@ -244,43 +323,72 @@ fun ThemeDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         shape = PaintShapes.Panel,
+        icon = {
+            DialogIconBadge(
+                icon = PaintIcons.Theme,
+                tint = palette.onAccentSoft,
+                background = palette.accentSoft,
+            )
+        },
         title = {
             Text(text = "外观", style = MaterialTheme.typography.titleMedium, color = palette.text)
         },
         text = {
-            Column {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 ThemeMode.entries.forEach { mode ->
                     val label = when (mode) {
                         ThemeMode.SYSTEM -> "跟随系统"
                         ThemeMode.LIGHT -> "浅色"
                         ThemeMode.DARK -> "深色"
                     }
+                    val selected = mode == currentMode
+                    val rowBackground by animateColorAsState(
+                        targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
+                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        label = "themeRowBackground",
+                    )
+                    val rowBorder by animateColorAsState(
+                        targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
+                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        label = "themeRowBorder",
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(PaintShapes.Control)
-                            .clickable(role = Role.RadioButton) { onSelect(mode) }
-                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                            .padding(vertical = 4.dp)
+                            .pressable(
+                                scaleDown = 0.97f,
+                                haptic = PaintHaptic.TICK,
+                                role = Role.RadioButton,
+                                shape = PaintShapes.Control,
+                                onClick = { onSelect(mode) },
+                            )
+                            .semantics { this.selected = selected }
+                            .background(rowBackground)
+                            .border(1.5.dp, rowBorder, PaintShapes.Control)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
-                            selected = mode == currentMode,
+                            selected = selected,
                             onClick = null,
                             colors = RadioButtonDefaults.colors(
                                 selectedColor = palette.accent,
                                 unselectedColor = palette.muted,
                             ),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(text = label, style = MaterialTheme.typography.bodyLarge, color = palette.text)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "关闭", color = palette.onAccentSoft, fontWeight = FontWeight.SemiBold)
-            }
+            PaintDialogAction(
+                text = "关闭",
+                onClick = onDismiss,
+                style = PaintDialogActionStyle.Primary,
+            )
         },
     )
 }
