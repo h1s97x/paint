@@ -19,7 +19,8 @@ enum class ExifOrientation {
     TRANSPOSE,
     ROTATE_90,
     TRANSVERSE,
-    ROTATE_270;
+    ROTATE_270,
+    ;
 
     /** 旋转 90 / 270 度或主对角线转置时，输出宽高需要互换。 */
     val swapsDimensions: Boolean

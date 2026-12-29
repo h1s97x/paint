@@ -11,7 +11,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -115,7 +115,7 @@ fun ColorPickerDialog(
     // 拖动色相 / 饱和度 / 明度时，预览色块用短缓动跟随，避免生硬跳变
     val previewColor by animateColorAsState(
         targetValue = Color(currentArgb),
-        animationSpec = tween(PaintMotion.Fast, easing = PaintMotion.Standard),
+        animationSpec = tween(PaintMotion.FAST, easing = PaintMotion.Standard),
         label = "colorPickerPreview",
     )
 
@@ -380,12 +380,12 @@ fun ThemeDialog(
                     val selected = mode == currentMode
                     val rowBackground by animateColorAsState(
                         targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
-                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
                         label = "themeRowBackground",
                     )
                     val rowBorder by animateColorAsState(
                         targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
-                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
                         label = "themeRowBorder",
                     )
                     Row(
@@ -433,12 +433,12 @@ fun ThemeDialog(
                     val selected = style == currentPaperStyle
                     val rowBackground by animateColorAsState(
                         targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
-                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
                         label = "paperRowBackground",
                     )
                     val rowBorder by animateColorAsState(
                         targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
-                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
                         label = "paperRowBorder",
                     )
                     Row(
@@ -549,12 +549,12 @@ fun ExportDialog(
                     val selected = option == format
                     val rowBackground by animateColorAsState(
                         targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
-                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
                         label = "exportFormatRowBackground",
                     )
                     val rowBorder by animateColorAsState(
                         targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
-                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
                         label = "exportFormatRowBorder",
                     )
                     Row(
@@ -615,12 +615,12 @@ fun ExportDialog(
                         val selected = preset == width
                         val chipBackground by animateColorAsState(
                             targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
-                            animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                            animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
                             label = "exportSizeChipBackground",
                         )
                         val chipBorder by animateColorAsState(
                             targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
-                            animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                            animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
                             label = "exportSizeChipBorder",
                         )
                         Column(

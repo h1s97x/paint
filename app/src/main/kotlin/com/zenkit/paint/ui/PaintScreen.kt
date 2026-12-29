@@ -619,12 +619,12 @@ private fun CanvasEmptyHint(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(tween(PaintMotion.Medium, easing = PaintMotion.EnterEasing)) +
+        enter = fadeIn(tween(PaintMotion.MEDIUM, easing = PaintMotion.EnterEasing)) +
             scaleIn(
                 initialScale = 0.92f,
-                animationSpec = tween(PaintMotion.Slow, easing = PaintMotion.EnterEasing),
+                animationSpec = tween(PaintMotion.SLOW, easing = PaintMotion.EnterEasing),
             ),
-        exit = fadeOut(tween(PaintMotion.Fast, easing = PaintMotion.ExitEasing)),
+        exit = fadeOut(tween(PaintMotion.FAST, easing = PaintMotion.ExitEasing)),
     ) {
         PaintEmptyState(paperStyle = paperStyle)
     }

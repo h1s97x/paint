@@ -139,7 +139,7 @@ fun Modifier.pressable(
 
 /**
  * 错峰入场容器：首次进入（或 [key] 变化）时从透明 + 下移 [offsetY] 淡入上浮，
- * 延迟按 [index] 递增 [PaintMotion.StaggerStep]，最多累计到 [PaintMotion.StaggerMaxIndex]。
+ * 延迟按 [index] 递增 [PaintMotion.STAGGER_STEP]，最多累计到 [PaintMotion.STAGGER_MAX_INDEX]。
  */
 @Composable
 fun RevealOnEnter(
@@ -152,8 +152,8 @@ fun RevealOnEnter(
     val progress = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
         progress.snapTo(0f)
-        delay(index.coerceIn(0, PaintMotion.StaggerMaxIndex) * PaintMotion.StaggerStep)
-        progress.animateTo(1f, tween(PaintMotion.Slow, easing = PaintMotion.EnterEasing))
+        delay(index.coerceIn(0, PaintMotion.STAGGER_MAX_INDEX) * PaintMotion.STAGGER_STEP)
+        progress.animateTo(1f, tween(PaintMotion.SLOW, easing = PaintMotion.EnterEasing))
     }
     Box(
         modifier = modifier.graphicsLayer {
@@ -210,12 +210,12 @@ fun ToolSegmentButton(
     val palette = LocalPaintPalette.current
     val background by animateColorAsState(
         targetValue = if (selected) palette.accent else Color.Transparent,
-        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+        animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
         label = "segmentBackground",
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) palette.onAccent else palette.text,
-        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+        animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
         label = "segmentContent",
     )
     Row(
@@ -402,12 +402,12 @@ fun BrushPreview(
     val palette = LocalPaintPalette.current
     val animatedFraction by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(PaintMotion.Fast, easing = PaintMotion.Standard),
+        animationSpec = tween(PaintMotion.FAST, easing = PaintMotion.Standard),
         label = "brushPreviewFraction",
     )
     val previewColor by animateColorAsState(
         targetValue = if (tool == PaintTool.ERASER) palette.surface else color,
-        animationSpec = tween(PaintMotion.Fast, easing = PaintMotion.Standard),
+        animationSpec = tween(PaintMotion.FAST, easing = PaintMotion.Standard),
         label = "brushPreviewColor",
     )
     Canvas(modifier = modifier.size(36.dp)) {
@@ -553,9 +553,9 @@ fun PaintLoadingOverlay(
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(PaintMotion.Medium, easing = PaintMotion.EnterEasing)) +
-                scaleIn(tween(PaintMotion.Medium, easing = PaintMotion.EnterEasing), initialScale = 0.96f),
-            exit = fadeOut(tween(PaintMotion.Fast, easing = PaintMotion.ExitEasing)),
+            enter = fadeIn(tween(PaintMotion.MEDIUM, easing = PaintMotion.EnterEasing)) +
+                scaleIn(tween(PaintMotion.MEDIUM, easing = PaintMotion.EnterEasing), initialScale = 0.96f),
+            exit = fadeOut(tween(PaintMotion.FAST, easing = PaintMotion.ExitEasing)),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(

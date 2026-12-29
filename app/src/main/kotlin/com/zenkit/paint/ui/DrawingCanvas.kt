@@ -18,12 +18,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +38,7 @@ import com.zenkit.paint.domain.Stroke
 import com.zenkit.paint.domain.StrokePoint
 import com.zenkit.paint.ui.theme.PaintShapes
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
 
 /**
  * 画布：固定 3:4 逻辑坐标系（[CanvasSpec.WIDTH] × [CanvasSpec.HEIGHT]），触摸坐标按视图尺寸等比映射，

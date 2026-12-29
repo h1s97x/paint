@@ -10,8 +10,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.zenkit.paint.data.BackgroundLoader
 import com.zenkit.paint.data.DraftStore
 import com.zenkit.paint.data.DrawingRenderer
-import com.zenkit.paint.data.PaintingExporter
 import com.zenkit.paint.data.PaintSettingsStore
+import com.zenkit.paint.data.PaintingExporter
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportNaming
 import com.zenkit.paint.domain.ExportOptions
@@ -49,6 +49,7 @@ class PaintViewModel(
 
     /** 启动时先恢复草稿，恢复完成前忽略绘制与操作，避免新旧画稿互相覆盖。 */
     private var draftLoaded = false
+
     @Volatile
     private var persistVersion = 0
     private val persistedBackgroundIds = mutableSetOf<Long>()

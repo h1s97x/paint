@@ -10,16 +10,16 @@ import androidx.compose.animation.core.spring
 /** 统一动效令牌：时长、缓动、弹簧与错峰步长，避免各控件各写一套参数。 */
 object PaintMotion {
     /** 按下回弹、弹窗按压、内容淡出等即时反馈，单位毫秒。 */
-    const val Fast = 150
+    const val FAST = 150
 
     /** 工具切换、颜色过渡、遮罩淡入淡出，单位毫秒。 */
-    const val Medium = 260
+    const val MEDIUM = 260
 
     /** 错峰入场（淡入 + 上浮）、提示文字显隐，单位毫秒。 */
-    const val Slow = 420
+    const val SLOW = 420
 
     /** 强调出场（弹窗内容、空态图标缩放），单位毫秒。 */
-    const val Emphasized = 520
+    const val EMPHASIZED = 520
 
     /** 标准缓动：起步快、收尾柔。 */
     val Standard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -43,8 +43,8 @@ object PaintMotion {
     )
 
     /** 错峰入场：每个条目相隔毫秒数。 */
-    const val StaggerStep = 36L
+    const val STAGGER_STEP = 36L
 
     /** 错峰入场：最多累计延迟的条目序号（之后的同时入场，避免长列表拖沓）。 */
-    const val StaggerMaxIndex = 10
+    const val STAGGER_MAX_INDEX = 10
 }

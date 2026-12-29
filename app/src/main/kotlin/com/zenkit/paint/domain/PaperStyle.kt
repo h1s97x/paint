@@ -7,7 +7,8 @@ package com.zenkit.paint.domain
 enum class PaperStyle(val argb: Int) {
     WHITE(0xFFFFFFFF.toInt()),
     CREAM(0xFFF7F1E4.toInt()),
-    DARK(0xFF1E2026.toInt());
+    DARK(0xFF1E2026.toInt()),
+    ;
 
     val isDark: Boolean get() = ColorMath.luminance(argb) < 0.5f
 

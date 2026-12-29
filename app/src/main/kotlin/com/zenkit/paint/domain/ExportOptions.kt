@@ -10,7 +10,8 @@ enum class ExportFormat(
 ) {
     PNG(ExportNaming.EXTENSION, ExportNaming.MIME, false),
     PNG_TRANSPARENT("png", ExportNaming.MIME, true),
-    JPG("jpg", "image/jpeg", false);
+    JPG("jpg", "image/jpeg", false),
+    ;
 
     companion object {
         fun fromName(name: String?): ExportFormat = entries.firstOrNull { it.name == name } ?: PNG
