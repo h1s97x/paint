@@ -46,12 +46,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.ExportOptions
+import com.zenkit.paint.domain.PaintA11y
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.PermissionPolicy
@@ -219,6 +223,14 @@ fun PaintScreen(
                             onStrokeEnd = viewModel::finishStroke,
                             modifier = Modifier.fillMaxSize(),
                             paperStyle = paperStyle,
+                            stateDescription = PaintA11y.canvasSummary(
+                                strokeCount = state.document.strokes.size,
+                                hasBackground = state.hasBackground,
+                                paperStyle = paperStyle,
+                                tool = state.tool,
+                                colorArgb = state.colorArgb,
+                                brushWidth = state.brushWidth,
+                            ),
                         )
                         // 首笔落下即淡出，清空 / 撤销回空画布时再轻弹淡入
                         CanvasEmptyHint(
@@ -358,7 +370,11 @@ fun PaintScreen(
                                 onValueChange = { viewModel.selectBrushWidth(BrushSizes.fromFraction(it)) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(horizontal = 6.dp),
+                                    .padding(horizontal = 6.dp)
+                                    .semantics {
+                                        contentDescription = "笔宽"
+                                        stateDescription = PaintA11y.brushWidthLabel(state.brushWidth)
+                                    },
                                 colors = SliderDefaults.colors(
                                     thumbColor = palette.accent,
                                     activeTrackColor = palette.accent,

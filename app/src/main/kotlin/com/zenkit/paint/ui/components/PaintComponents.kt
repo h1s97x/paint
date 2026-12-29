@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zenkit.paint.domain.ColorPalette
+import com.zenkit.paint.domain.PaintA11y
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.ui.theme.LocalPaintPalette
@@ -263,7 +264,10 @@ fun ColorSwatch(
     Box(
         modifier = Modifier
             .size(42.dp)
-            .semantics { contentDescription = "预设颜色 ${ColorPalette.hex(argb)}" }
+            .semantics {
+                contentDescription = "预设颜色 ${PaintA11y.colorName(argb)}"
+                this.selected = selected
+            }
             .pressable(
                 scaleDown = 0.86f,
                 haptic = PaintHaptic.TICK,
@@ -325,7 +329,10 @@ fun CustomColorButton(
     Box(
         modifier = Modifier
             .size(42.dp)
-            .semantics { contentDescription = "自定义颜色" }
+            .semantics {
+                contentDescription = "自定义颜色"
+                this.selected = selected
+            }
             .pressable(
                 scaleDown = 0.86f,
                 haptic = PaintHaptic.TICK,

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.zenkit.paint.domain.CanvasSpec
@@ -59,6 +60,7 @@ fun DrawingCanvas(
     onStrokeEnd: () -> Unit,
     modifier: Modifier = Modifier,
     paperStyle: PaperStyle = PaperStyle.WHITE,
+    stateDescription: String = "",
 ) {
     val backgroundImage = remember(background) { background?.asImageBitmap() }
     val currentStart by rememberUpdatedState(onStrokeStart)
@@ -67,7 +69,10 @@ fun DrawingCanvas(
 
     Box(
         modifier = modifier
-            .semantics { contentDescription = "画图画布" }
+            .semantics {
+                contentDescription = "画图画布"
+                if (stateDescription.isNotEmpty()) this.stateDescription = stateDescription
+            }
             .clip(PaintShapes.Canvas)
             .background(Color(paperStyle.argb))
             .pointerInput(Unit) {
