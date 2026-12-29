@@ -1,0 +1,392 @@
+package com.zenkit.paint.ui
+
+import android.graphics.Bitmap
+import android.net.Uri
+import com.zenkit.paint.data.BackgroundLoader
+import com.zenkit.paint.data.DraftStore
+import com.zenkit.paint.data.PaintSettingsStore
+import com.zenkit.paint.data.PaintingExporter
+import com.zenkit.paint.data.SavedDraft
+import com.zenkit.paint.domain.BrushSizes
+import com.zenkit.paint.domain.DrawingDocument
+import com.zenkit.paint.domain.PaintSettings
+import com.zenkit.paint.domain.PaintSnapshot
+import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.PaperStyle
+import com.zenkit.paint.domain.Stroke
+import com.zenkit.paint.domain.StrokePoint
+import com.zenkit.paint.domain.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.never
+import org.mockito.Mockito.timeout
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.`when`
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PaintViewModelTest {
+
+    private lateinit var backgroundLoader: BackgroundLoader
+    private lateinit var exporter: PaintingExporter
+    private lateinit var settingsStore: PaintSettingsStore
+    private lateinit var draftStore: DraftStore
+    private lateinit var settingsFlow: MutableStateFlow<PaintSettings>
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        backgroundLoader = mock(BackgroundLoader::class.java)
+        exporter = mock(PaintingExporter::class.java)
+        settingsStore = mock(PaintSettingsStore::class.java)
+        draftStore = mock(DraftStore::class.java)
+        settingsFlow = MutableStateFlow(PaintSettings())
+        `when`(settingsStore.settings).thenReturn(settingsFlow)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun createViewModel(): PaintViewModel = PaintViewModel(
+        backgroundLoader = backgroundLoader,
+        exporter = exporter,
+        settingsStore = settingsStore,
+        draftStore = draftStore,
+    )
+
+    /** 启动时的草稿恢复在 IO 线程执行，通过尝试落笔轮询确认已进入可绘制状态。 */
+    private fun awaitDraftLoaded(viewModel: PaintViewModel) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            viewModel.startStroke(StrokePoint(1f, 1f))
+            if (viewModel.state.value.activeStroke != null) {
+                viewModel.cancelStroke()
+                return
+            }
+            Thread.sleep(5)
+        }
+        fail("draft 未在超时时间内恢复完成")
+    }
+
+    private fun awaitUntil(message: String, timeoutMs: Long = 5_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(5)
+        }
+        fail(message)
+    }
+
+    /** 记录 mock 上已发生的方法名，用来断言某类持久化写入从未发生。 */
+    private fun draftStoreMethodNames(): List<String> =
+        mockingDetails(draftStore).invocations.map { it.method.name }
+
+    @Test
+    fun `init restores saved brush settings and clears stale draft on empty load`() {
+        settingsFlow.value = PaintSettings(
+            tool = PaintTool.ERASER,
+            brushColorArgb = 0xFF00AA55.toInt(),
+            brushWidth = 24f,
+        )
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        val state = viewModel.state.value
+        assertEquals(PaintTool.ERASER, state.tool)
+        assertEquals(0xFF00AA55.toInt(), state.colorArgb)
+        assertEquals(24f, state.brushWidth)
+        assertTrue(state.canvasEmpty)
+        assertFalse(state.canUndo)
+        assertFalse(state.hasBackground)
+        verify(draftStore, timeout(3_000)).clear()
+    }
+
+    @Test
+    fun `selectors update session state and forward to settings store`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        viewModel.selectTool(PaintTool.ERASER)
+        assertEquals(PaintTool.ERASER, viewModel.state.value.tool)
+        verify(settingsStore).setBrushTool(PaintTool.ERASER)
+
+        viewModel.selectColor(0x00123456)
+        assertEquals(0xFF123456.toInt(), viewModel.state.value.colorArgb)
+        verify(settingsStore).setBrushColor(0x00123456)
+
+        viewModel.selectBrushWidth(999f)
+        assertEquals(BrushSizes.MAX, viewModel.state.value.brushWidth)
+        verify(settingsStore).setBrushWidth(999f)
+
+        viewModel.setThemeMode(ThemeMode.DARK)
+        viewModel.setPaperStyle(PaperStyle.CREAM)
+        viewModel.setHelpSeen(true)
+        verify(settingsStore).setThemeMode(ThemeMode.DARK)
+        verify(settingsStore).setPaperStyle(PaperStyle.CREAM)
+        verify(settingsStore).setHelpSeen(true)
+    }
+
+    @Test
+    fun `stroke lifecycle commits document and persists snapshot`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        viewModel.selectTool(PaintTool.PEN)
+        viewModel.selectBrushWidth(BrushSizes.DEFAULT)
+        viewModel.startStroke(StrokePoint(10f, 10f))
+        viewModel.extendStroke(StrokePoint(30f, 30f))
+        assertFalse(viewModel.state.value.canvasEmpty)
+        viewModel.finishStroke()
+
+        val state = viewModel.state.value
+        val stroke = state.document.strokes.single()
+        assertEquals(PaintTool.PEN, stroke.tool)
+        assertEquals(BrushSizes.DEFAULT, stroke.width)
+        assertEquals(listOf(StrokePoint(10f, 10f), StrokePoint(30f, 30f)), stroke.points)
+        assertNull(state.activeStroke)
+        assertTrue(state.canUndo)
+        assertFalse(state.canRedo)
+        assertTrue(state.canClear)
+        assertFalse(state.canvasEmpty)
+
+        val expected = PaintSnapshot(current = state.document, undo = listOf(DrawingDocument()))
+        verify(draftStore, timeout(3_000)).saveSnapshot(expected)
+        verify(draftStore, timeout(3_000)).pruneBackgrounds(emptySet())
+        assertFalse("saveBackground" in draftStoreMethodNames())
+    }
+
+    @Test
+    fun `eraser stroke uses scaled width`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        viewModel.selectTool(PaintTool.ERASER)
+        viewModel.selectBrushWidth(BrushSizes.MAX)
+        viewModel.startStroke(StrokePoint(10f, 10f))
+        viewModel.finishStroke()
+
+        val stroke = viewModel.state.value.document.strokes.single()
+        assertEquals(PaintTool.ERASER, stroke.tool)
+        assertEquals(BrushSizes.MAX * BrushSizes.ERASER_SCALE, stroke.width)
+        val expected = PaintSnapshot(current = viewModel.state.value.document, undo = listOf(DrawingDocument()))
+        verify(draftStore, timeout(3_000)).saveSnapshot(expected)
+    }
+
+    @Test
+    fun `undo redo and clear update history and persist each change`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        viewModel.startStroke(StrokePoint(10f, 10f))
+        viewModel.finishStroke()
+        val strokeSnapshot = PaintSnapshot(current = viewModel.state.value.document, undo = listOf(DrawingDocument()))
+        verify(draftStore, timeout(3_000)).saveSnapshot(strokeSnapshot)
+
+        viewModel.undo()
+        assertTrue(viewModel.state.value.document.isEmpty)
+        assertTrue(viewModel.state.value.canRedo)
+        assertFalse(viewModel.state.value.canUndo)
+        verify(draftStore, timeout(3_000).times(2)).clear()
+
+        viewModel.redo()
+        assertEquals(1, viewModel.state.value.document.strokes.size)
+        assertFalse(viewModel.state.value.canRedo)
+        assertTrue(viewModel.state.value.canUndo)
+        verify(draftStore, timeout(3_000).times(2)).saveSnapshot(strokeSnapshot)
+
+        viewModel.clear()
+        assertTrue(viewModel.state.value.document.isEmpty)
+        assertTrue(viewModel.state.value.canUndo)
+        assertFalse(viewModel.state.value.canRedo)
+        verify(draftStore, timeout(3_000).times(3)).clear()
+    }
+
+    @Test
+    fun `history operations on empty canvas do nothing`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        verify(draftStore, timeout(3_000)).clear()
+
+        viewModel.undo()
+        viewModel.redo()
+        viewModel.clear()
+        viewModel.removeBackground()
+
+        assertTrue(viewModel.state.value.canvasEmpty)
+        assertFalse(viewModel.state.value.canUndo)
+        assertFalse(viewModel.state.value.canRedo)
+        assertFalse("saveSnapshot" in draftStoreMethodNames())
+        assertFalse("saveBackground" in draftStoreMethodNames())
+    }
+
+    @Test
+    fun `pickBackground registers bitmap persists it and removeBackground drops it`() {
+        val uri = mock(Uri::class.java)
+        val bitmap = mock(Bitmap::class.java)
+        runBlocking { `when`(backgroundLoader.load(uri)).thenReturn(bitmap) }
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        viewModel.pickBackground(uri)
+        awaitUntil("底图未成功登记") { viewModel.state.value.hasBackground && !viewModel.state.value.busy }
+        val state = viewModel.state.value
+        assertEquals(1L, state.document.backgroundId)
+        assertSame(bitmap, state.backgroundBitmap)
+        assertFalse(state.canvasEmpty)
+        verify(draftStore, timeout(3_000)).saveBackground(1L, bitmap)
+        verify(draftStore, timeout(3_000)).pruneBackgrounds(setOf(1L))
+
+        viewModel.removeBackground()
+        assertFalse(viewModel.state.value.hasBackground)
+        assertTrue(viewModel.state.value.canvasEmpty)
+        assertNull(viewModel.state.value.backgroundBitmap)
+        assertNull(viewModel.state.value.document.backgroundId)
+        verify(draftStore, timeout(3_000).times(2)).clear()
+    }
+
+    @Test
+    fun `pickBackground reports failure and clears busy when loader returns null`() {
+        val uri = mock(Uri::class.java)
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        viewModel.pickBackground(uri)
+        awaitUntil("未收到读取失败提示") { viewModel.state.value.message == "无法读取所选图片" }
+        val state = viewModel.state.value
+        assertFalse(state.busy)
+        assertFalse(state.hasBackground)
+        assertFalse("saveBackground" in draftStoreMethodNames())
+
+        viewModel.consumeMessage()
+        assertNull(viewModel.state.value.message)
+        viewModel.consumeShareRequest()
+        assertNull(viewModel.state.value.shareRequest)
+    }
+
+    @Test
+    fun `save and share report failure when rendering cannot produce bitmap`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        viewModel.saveToGallery()
+        assertTrue(viewModel.state.value.busy)
+        awaitUntil("保存失败提示未出现") { !viewModel.state.value.busy && viewModel.state.value.message == "导出图片失败" }
+        verifyNoInteractions(exporter)
+
+        viewModel.consumeMessage()
+        viewModel.share()
+        awaitUntil("分享失败提示未出现") { !viewModel.state.value.busy && viewModel.state.value.message == "导出图片失败" }
+        verifyNoInteractions(exporter)
+    }
+
+    @Test
+    fun `restoreDraft keeps snapshot history and drops references to missing backgrounds`() {
+        val stroke = Stroke(PaintTool.PEN, 0xFF112233.toInt(), 8f, listOf(StrokePoint(10f, 10f)))
+        val keptBitmap = mock(Bitmap::class.java)
+        val current = DrawingDocument(strokes = listOf(stroke), backgroundId = 7L)
+        val undoDoc = DrawingDocument(strokes = listOf(stroke), backgroundId = 9L)
+        val redoDoc = DrawingDocument(backgroundId = 7L)
+        val saved = SavedDraft(
+            snapshot = PaintSnapshot(current = current, undo = listOf(undoDoc), redo = listOf(redoDoc)),
+            backgrounds = mapOf(7L to keptBitmap),
+        )
+        `when`(draftStore.load()).thenReturn(saved)
+        val viewModel = createViewModel()
+        awaitUntil("草稿未恢复") { viewModel.state.value.message == "已恢复上次画作" }
+
+        val state = viewModel.state.value
+        assertEquals(current, state.document)
+        assertTrue(state.hasBackground)
+        assertSame(keptBitmap, state.backgroundBitmap)
+        assertTrue(state.canUndo)
+        assertTrue(state.canRedo)
+        verify(draftStore, never()).clear()
+
+        // 撤销到引用缺失底图 9 的历史文档：去掉底图引用但保留笔画
+        viewModel.undo()
+        assertNull(viewModel.state.value.document.backgroundId)
+        assertEquals(1, viewModel.state.value.document.strokes.size)
+        assertNull(viewModel.state.value.backgroundBitmap)
+        assertFalse(viewModel.state.value.hasBackground)
+
+        // 重做回引用底图 7 的文档：底图位图仍可复用
+        viewModel.redo()
+        assertEquals(7L, viewModel.state.value.document.backgroundId)
+        assertSame(keptBitmap, viewModel.state.value.backgroundBitmap)
+    }
+
+    @Test
+    fun `restored backgrounds advance ids so new picks do not collide`() {
+        val existing = mock(Bitmap::class.java)
+        val picked = mock(Bitmap::class.java)
+        val uri = mock(Uri::class.java)
+        val saved = SavedDraft(
+            snapshot = PaintSnapshot(current = DrawingDocument(backgroundId = 5L)),
+            backgrounds = mapOf(5L to existing),
+        )
+        `when`(draftStore.load()).thenReturn(saved)
+        runBlocking { `when`(backgroundLoader.load(uri)).thenReturn(picked) }
+        val viewModel = createViewModel()
+        awaitUntil("草稿未恢复") { viewModel.state.value.message == "已恢复上次画作" }
+
+        viewModel.pickBackground(uri)
+        awaitUntil("新底图未登记") { viewModel.state.value.document.backgroundId == 6L && !viewModel.state.value.busy }
+        assertSame(picked, viewModel.state.value.backgroundBitmap)
+        verify(draftStore, timeout(3_000)).saveBackground(6L, picked)
+        verify(draftStore, timeout(3_000)).pruneBackgrounds(setOf(5L, 6L))
+    }
+
+    @Test
+    fun `drawing and export are ignored until draft restoration finishes`() {
+        val gate = CountDownLatch(1)
+        `when`(draftStore.load()).thenAnswer {
+            gate.await(5, TimeUnit.SECONDS)
+            null
+        }
+        val uri = mock(Uri::class.java)
+        val viewModel = createViewModel()
+
+        viewModel.startStroke(StrokePoint(10f, 10f))
+        viewModel.extendStroke(StrokePoint(20f, 20f))
+        viewModel.finishStroke()
+        viewModel.undo()
+        viewModel.redo()
+        viewModel.clear()
+        viewModel.removeBackground()
+        viewModel.pickBackground(uri)
+        viewModel.saveToGallery()
+        viewModel.share()
+
+        val state = viewModel.state.value
+        assertNull(state.activeStroke)
+        assertTrue(state.canvasEmpty)
+        assertFalse(state.busy)
+        assertNull(state.message)
+        verifyNoInteractions(backgroundLoader, exporter)
+        assertFalse("saveSnapshot" in draftStoreMethodNames())
+
+        gate.countDown()
+        awaitDraftLoaded(viewModel)
+        verify(draftStore, timeout(3_000)).clear()
+    }
+}

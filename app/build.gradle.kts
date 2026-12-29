@@ -34,4 +34,6 @@ dependencies {
     implementation(libs.zenkit.common)
 
     testImplementation(kotlin("test-junit"))
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockito.core)
 }

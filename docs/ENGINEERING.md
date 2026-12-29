@@ -22,7 +22,7 @@
 
 ## 本地基线（2026-12-30）
 
-- `:app:testDebugUnitTest`：14 个测试类、114 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
+- `:app:testDebugUnitTest`：15 个测试类、126 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
 - `:app:assembleDebug`：构建成功，产物 `app/build/outputs/apk/debug/app-debug.apk`。
 - `:app:ktlintCheck`：主源码、单测源码与 Kotlin 脚本均通过，0 项告警。
 - 本地命令：`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck`（未运行 `gradlew --stop`）。
@@ -38,16 +38,17 @@
   ```
 
   报告位置：`app/build/reports/kover/htmlDebug/index.html`、`app/build/reports/kover/reportDebug.xml`。报告任务会自动触发该构建变体的单元测试。
-- 基线（2026-12-30，`:app` debug 变体，114 项 JVM 单元测试）：
+- 基线（2026-12-30，`:app` debug 变体，126 项 JVM 单元测试）：
 
   | 指标 | 已覆盖 / 总数 | 覆盖率 |
   | --- | --- | --- |
-  | 行（LINE） | 443 / 2747 | 16.13% |
-  | 指令（INSTRUCTION） | 3529 / 25234 | 13.99% |
-  | 分支（BRANCH） | 372 / 1266 | 29.38% |
-  | 方法（METHOD） | 101 / 409 | 24.69% |
-  | 类（CLASS） | 31 / 77 | 40.26% |
+  | 行（LINE） | 631 / 2747 | 22.97% |
+  | 指令（INSTRUCTION） | 4890 / 25234 | 19.38% |
+  | 分支（BRANCH） | 426 / 1266 | 33.65% |
+  | 方法（METHOD） | 137 / 409 | 33.50% |
+  | 类（CLASS） | 42 / 77 | 54.55% |
 
+- 本轮补充：新增 `PaintViewModelTest`（12 个用例，引入 `kotlinx-coroutines-test` 与 `mockito-core` 测试依赖）覆盖草稿恢复、落笔与撤销重做、底图选取/移除、导出失败提示及恢复完成前的操作门控，未改动生产代码。
 - 说明：当前只统计本地 JVM 单元测试（不含 `androidTest` / 真机插桩测试），统计范围包含 Compose UI、生成的 `BuildConfig` 等；本基线用于后续趋势对比，暂未配置 `koverVerify` 门禁阈值。
 
 ## 静态检查（ktlint）
