@@ -1,0 +1,35 @@
+package com.zenkit.paint.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class LayoutPolicyTest {
+
+    @Test
+    fun wideBreakpointAt600Dp() {
+        assertFalse(LayoutPolicy.isWide(0f))
+        assertFalse(LayoutPolicy.isWide(599.9f))
+        assertTrue(LayoutPolicy.isWide(600f))
+        assertTrue(LayoutPolicy.isWide(900f))
+    }
+
+    @Test
+    fun sidePanelWidthCapsAt340Or42Percent() {
+        assertEquals(340f, LayoutPolicy.sidePanelWidth(900f))
+        assertEquals(340f, LayoutPolicy.sidePanelWidth(1000f))
+        assertEquals(600f * 0.42f, LayoutPolicy.sidePanelWidth(600f), 0.001f)
+        assertEquals(0f, LayoutPolicy.sidePanelWidth(0f))
+        assertEquals(0f, LayoutPolicy.sidePanelWidth(-10f))
+    }
+
+    @Test
+    fun canvasWidthFitsConstraintByWidthOrHeight() {
+        assertEquals(400f, LayoutPolicy.canvasWidth(400f, 1000f))
+        assertEquals(675f, LayoutPolicy.canvasWidth(900f, 900f))
+        assertEquals(300f, LayoutPolicy.canvasWidth(900f, 400f))
+        assertEquals(0f, LayoutPolicy.canvasWidth(0f, 400f))
+        assertEquals(0f, LayoutPolicy.canvasWidth(400f, -1f))
+    }
+}

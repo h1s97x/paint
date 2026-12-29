@@ -14,9 +14,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zenkit.paint.domain.LayoutPolicy
 import com.zenkit.paint.ui.components.PaintSnackbarHost
 import com.zenkit.paint.ui.theme.LocalPaintPalette
 
@@ -27,6 +29,7 @@ fun PaintApp(viewModel: PaintViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val palette = LocalPaintPalette.current
     val context = LocalContext.current
+    val wideLayout = LayoutPolicy.isWide(LocalConfiguration.current.screenWidthDp.toFloat())
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
@@ -68,7 +71,7 @@ fun PaintApp(viewModel: PaintViewModel) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 204.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = if (wideLayout) 24.dp else 204.dp),
         )
     }
 }

@@ -1,6 +1,7 @@
 package com.zenkit.paint.ui
 
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -16,10 +17,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,11 +57,15 @@ import androidx.core.content.ContextCompat
 import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.ColorPalette
+import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportOptions
+import com.zenkit.paint.domain.LayoutPolicy
 import com.zenkit.paint.domain.PaintA11y
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.PermissionPolicy
+import com.zenkit.paint.domain.Stroke
+import com.zenkit.paint.domain.StrokePoint
 import com.zenkit.paint.domain.ThemeMode
 import com.zenkit.paint.ui.components.BrushPreview
 import com.zenkit.paint.ui.components.ColorSwatch
@@ -74,8 +81,8 @@ import com.zenkit.paint.ui.theme.PaintMotion
 import com.zenkit.paint.ui.theme.PaintShapes
 
 /**
- * 画图主界面：顶栏操作 + 画布 + 底部工具面板（工具 / 历史 / 清空 / 调色板 / 粗细）。
- * 背景为浅深微渐变，顶栏、画布、底部面板错峰入场；底部面板用分层圆角卡片承载工具与调色板。
+ * 画图主界面：顶栏操作 + 画布 + 工具面板（工具 / 历史 / 清空 / 调色板 / 粗细）。
+ * 窄屏纵向堆叠，宽屏（横屏 / 平板，>= 600dp）改为左侧画布 + 右侧工具面板；对话框与流程逻辑一致。
  */
 @Composable
 fun PaintScreen(
@@ -131,259 +138,99 @@ fun PaintScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(palette.backgroundTop, palette.backgroundBottom)))
                 .statusBarsPadding(),
         ) {
-            // 顶栏：左侧标题 + 右侧操作胶囊（不随底部面板滚动）
-            RevealOnEnter(index = 0, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "画图",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = palette.text,
+            val wide = LayoutPolicy.isWide(maxWidth.value)
+            val topBar: @Composable () -> Unit = {
+                RevealOnEnter(index = 0, modifier = Modifier.fillMaxWidth()) {
+                    PaintTopBar(
+                        state = state,
+                        onBackgroundClick = {
+                            if (state.hasBackground) showBackgroundMenu = true else launchPhotoPicker()
+                        },
+                        onSaveClick = { showExportDialog = true },
+                        onShareClick = viewModel::share,
+                        onHelpClick = { showHelp = true },
+                        onThemeClick = { showThemeDialog = true },
                     )
-                    Spacer(Modifier.weight(1f))
-                    Surface(
-                        color = palette.surface,
-                        shape = PaintShapes.Card,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, palette.hairline),
+                }
+            }
+            val canvasArea: @Composable () -> Unit = {
+                PaintCanvasArea(
+                    background = state.backgroundBitmap,
+                    document = state.document,
+                    activeStroke = state.activeStroke,
+                    canvasEmpty = state.canvasEmpty,
+                    hasBackground = state.hasBackground,
+                    tool = state.tool,
+                    colorArgb = state.colorArgb,
+                    brushWidth = state.brushWidth,
+                    paperStyle = paperStyle,
+                    onStrokeStart = viewModel::startStroke,
+                    onStrokeMove = viewModel::extendStroke,
+                    onStrokeEnd = viewModel::finishStroke,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            val toolPanel: @Composable (Boolean) -> Unit = { isWide ->
+                PaintToolPanel(
+                    state = state,
+                    wide = isWide,
+                    onSelectTool = viewModel::selectTool,
+                    onSelectColor = viewModel::selectColor,
+                    onOpenColorPicker = { showColorPicker = true },
+                    onSelectBrushWidth = viewModel::selectBrushWidth,
+                    onUndo = viewModel::undo,
+                    onRedo = viewModel::redo,
+                    onClear = { showClearConfirm = true },
+                )
+            }
+
+            if (wide) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    topBar()
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .navigationBarsPadding(),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        RevealOnEnter(
+                            index = 1,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                         ) {
-                            PaintIconButton(
-                                icon = PaintIcons.Image,
-                                contentDescription = if (state.hasBackground) "更换或移除底图" else "从相册选底图",
-                                enabled = !state.busy,
-                                onClick = {
-                                    if (state.hasBackground) showBackgroundMenu = true else launchPhotoPicker()
-                                },
-                            )
-                            PaintIconButton(
-                                icon = PaintIcons.Save,
-                                contentDescription = "保存到相册",
-                                enabled = !state.busy,
-                                onClick = { showExportDialog = true },
-                            )
-                            PaintIconButton(
-                                icon = PaintIcons.Share,
-                                contentDescription = "分享",
-                                enabled = !state.busy,
-                                onClick = viewModel::share,
-                            )
-                            PaintIconButton(
-                                icon = PaintIcons.Help,
-                                contentDescription = "使用帮助",
-                                onClick = { showHelp = true },
-                            )
-                            PaintIconButton(
-                                icon = PaintIcons.Theme,
-                                contentDescription = "外观设置",
-                                onClick = { showThemeDialog = true },
-                            )
+                            canvasArea()
+                        }
+                        RevealOnEnter(
+                            index = 2,
+                            modifier = Modifier
+                                .width(LayoutPolicy.sidePanelWidth(maxWidth.value).dp)
+                                .fillMaxHeight()
+                                .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+                        ) {
+                            toolPanel(true)
                         }
                     }
                 }
-            }
-
-            // 画布区：保持固定 3:4 比例并居中，纸面颜色跟随纸面风格设置
-            RevealOnEnter(index = 1, modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    topBar()
+                    RevealOnEnter(
+                        index = 1,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(CanvasSpec.ASPECT_RATIO)
-                            .shadow(10.dp, PaintShapes.Canvas)
-                            .clip(PaintShapes.Canvas)
-                            .background(Color(paperStyle.argb))
-                            .border(1.dp, palette.hairline, PaintShapes.Canvas),
+                            .weight(1f)
+                            .fillMaxWidth(),
                     ) {
-                        DrawingCanvas(
-                            background = state.backgroundBitmap,
-                            document = state.document,
-                            activeStroke = state.activeStroke,
-                            onStrokeStart = viewModel::startStroke,
-                            onStrokeMove = viewModel::extendStroke,
-                            onStrokeEnd = viewModel::finishStroke,
-                            modifier = Modifier.fillMaxSize(),
-                            paperStyle = paperStyle,
-                            stateDescription = PaintA11y.canvasSummary(
-                                strokeCount = state.document.strokes.size,
-                                hasBackground = state.hasBackground,
-                                paperStyle = paperStyle,
-                                tool = state.tool,
-                                colorArgb = state.colorArgb,
-                                brushWidth = state.brushWidth,
-                            ),
-                        )
-                        // 首笔落下即淡出，清空 / 撤销回空画布时再轻弹淡入
-                        CanvasEmptyHint(
-                            visible = state.canvasEmpty,
-                            paperStyle = paperStyle,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
+                        canvasArea()
                     }
-                }
-            }
-
-            // 底部工具面板：上沿 28dp 大圆角，内部按「工具 / 调色板 / 粗细」分层
-            RevealOnEnter(index = 2, modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    color = palette.surface,
-                    shape = PaintShapes.Sheet,
-                    shadowElevation = 18.dp,
-                    border = BorderStroke(1.dp, palette.hairline),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 8.dp, bottom = 12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .size(width = 36.dp, height = 4.dp)
-                                .clip(PaintShapes.Pill)
-                                .background(palette.muted.copy(alpha = 0.35f)),
-                        )
-                        Spacer(Modifier.height(10.dp))
-
-                        // 第一行：画笔 / 橡皮 + 撤销 / 重做 / 清空
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(PaintShapes.Pill)
-                                    .background(palette.surfaceAlt)
-                                    .padding(3.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                ToolSegmentButton(
-                                    icon = PaintIcons.Brush,
-                                    label = "画笔",
-                                    selected = state.tool == PaintTool.PEN,
-                                    onClick = { viewModel.selectTool(PaintTool.PEN) },
-                                )
-                                ToolSegmentButton(
-                                    icon = PaintIcons.Eraser,
-                                    label = "橡皮",
-                                    selected = state.tool == PaintTool.ERASER,
-                                    onClick = { viewModel.selectTool(PaintTool.ERASER) },
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            PaintIconButton(
-                                icon = PaintIcons.Undo,
-                                contentDescription = "撤销",
-                                enabled = state.canUndo,
-                                onClick = viewModel::undo,
-                            )
-                            PaintIconButton(
-                                icon = PaintIcons.Redo,
-                                contentDescription = "重做",
-                                enabled = state.canRedo,
-                                onClick = viewModel::redo,
-                            )
-                            PaintIconButton(
-                                icon = PaintIcons.Trash,
-                                contentDescription = "清空",
-                                enabled = state.canClear,
-                                tint = if (state.canClear) palette.danger else null,
-                                onClick = { showClearConfirm = true },
-                            )
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-
-                        // 第二行：预设色板 + 自定义颜色，托盘底色与面板区分层次
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(PaintShapes.Tray)
-                                .background(palette.surfaceAlt)
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            ColorPalette.presets.forEachIndexed { index, argb ->
-                                RevealOnEnter(index = index) {
-                                    ColorSwatch(
-                                        argb = argb,
-                                        selected = state.tool == PaintTool.PEN && state.colorArgb == argb,
-                                        onClick = {
-                                            viewModel.selectColor(argb)
-                                            if (state.tool != PaintTool.PEN) viewModel.selectTool(PaintTool.PEN)
-                                        },
-                                    )
-                                }
-                            }
-                            RevealOnEnter(index = ColorPalette.presets.size) {
-                                CustomColorButton(
-                                    selected = state.colorArgb !in ColorPalette.presets,
-                                    onClick = { showColorPicker = true },
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-
-                        // 第三行：笔宽预览 + 滑杆
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(PaintShapes.Menu)
-                                .background(palette.surfaceAlt)
-                                .padding(horizontal = 12.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "粗细",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.muted,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            BrushPreview(
-                                tool = state.tool,
-                                color = Color(state.colorArgb),
-                                fraction = BrushSizes.fraction(state.brushWidth),
-                            )
-                            Slider(
-                                value = BrushSizes.fraction(state.brushWidth),
-                                onValueChange = { viewModel.selectBrushWidth(BrushSizes.fromFraction(it)) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 6.dp)
-                                    .semantics {
-                                        contentDescription = "笔宽"
-                                        stateDescription = PaintA11y.brushWidthLabel(state.brushWidth)
-                                    },
-                                colors = SliderDefaults.colors(
-                                    thumbColor = palette.accent,
-                                    activeTrackColor = palette.accent,
-                                    inactiveTrackColor = palette.muted.copy(alpha = 0.28f),
-                                    activeTickColor = Color.Transparent,
-                                    inactiveTickColor = Color.Transparent,
-                                ),
-                            )
-                        }
+                    RevealOnEnter(index = 2, modifier = Modifier.fillMaxWidth()) {
+                        toolPanel(false)
                     }
                 }
             }
@@ -462,6 +309,294 @@ fun PaintScreen(
 
     if (showHelp) {
         HelpDialog(onDismiss = dismissHelp)
+    }
+}
+
+/** 顶栏：左侧标题 + 右侧操作胶囊（不随工具面板滚动）。 */
+@Composable
+private fun PaintTopBar(
+    state: PaintUiState,
+    onBackgroundClick: () -> Unit,
+    onSaveClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onHelpClick: () -> Unit,
+    onThemeClick: () -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "画图",
+            style = MaterialTheme.typography.titleLarge,
+            color = palette.text,
+        )
+        Spacer(Modifier.weight(1f))
+        Surface(
+            color = palette.surface,
+            shape = PaintShapes.Card,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, palette.hairline),
+        ) {
+            Row(
+                modifier = Modifier.padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PaintIconButton(
+                    icon = PaintIcons.Image,
+                    contentDescription = if (state.hasBackground) "更换或移除底图" else "从相册选底图",
+                    enabled = !state.busy,
+                    onClick = onBackgroundClick,
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Save,
+                    contentDescription = "保存到相册",
+                    enabled = !state.busy,
+                    onClick = onSaveClick,
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Share,
+                    contentDescription = "分享",
+                    enabled = !state.busy,
+                    onClick = onShareClick,
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Help,
+                    contentDescription = "使用帮助",
+                    onClick = onHelpClick,
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Theme,
+                    contentDescription = "外观设置",
+                    onClick = onThemeClick,
+                )
+            }
+        }
+    }
+}
+
+/** 画布区：在可用空间内按 3:4 等比居中，纸面颜色跟随纸面风格设置。 */
+@Composable
+private fun PaintCanvasArea(
+    background: Bitmap?,
+    document: DrawingDocument,
+    activeStroke: Stroke?,
+    canvasEmpty: Boolean,
+    hasBackground: Boolean,
+    tool: PaintTool,
+    colorArgb: Int,
+    brushWidth: Float,
+    paperStyle: PaperStyle,
+    onStrokeStart: (StrokePoint) -> Unit,
+    onStrokeMove: (StrokePoint) -> Unit,
+    onStrokeEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPaintPalette.current
+    BoxWithConstraints(
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val canvasWidth = LayoutPolicy.canvasWidth(maxWidth.value, maxHeight.value).dp
+        Box(
+            modifier = Modifier
+                .width(canvasWidth)
+                .aspectRatio(CanvasSpec.ASPECT_RATIO)
+                .shadow(10.dp, PaintShapes.Canvas)
+                .clip(PaintShapes.Canvas)
+                .background(Color(paperStyle.argb))
+                .border(1.dp, palette.hairline, PaintShapes.Canvas),
+        ) {
+            DrawingCanvas(
+                background = background,
+                document = document,
+                activeStroke = activeStroke,
+                onStrokeStart = onStrokeStart,
+                onStrokeMove = onStrokeMove,
+                onStrokeEnd = onStrokeEnd,
+                modifier = Modifier.fillMaxSize(),
+                paperStyle = paperStyle,
+                stateDescription = PaintA11y.canvasSummary(
+                    strokeCount = document.strokes.size,
+                    hasBackground = hasBackground,
+                    paperStyle = paperStyle,
+                    tool = tool,
+                    colorArgb = colorArgb,
+                    brushWidth = brushWidth,
+                ),
+            )
+            // 首笔落下即淡出，清空 / 撤销回空画布时再轻弹淡入
+            CanvasEmptyHint(
+                visible = canvasEmpty,
+                paperStyle = paperStyle,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+    }
+}
+
+/** 工具面板：窄屏为底部大圆角面板，宽屏为右侧圆角卡片；内部同样按「工具 / 调色板 / 粗细」分层。 */
+@Composable
+private fun PaintToolPanel(
+    state: PaintUiState,
+    wide: Boolean,
+    onSelectTool: (PaintTool) -> Unit,
+    onSelectColor: (Int) -> Unit,
+    onOpenColorPicker: () -> Unit,
+    onSelectBrushWidth: (Float) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    Surface(
+        modifier = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+        color = palette.surface,
+        shape = if (wide) PaintShapes.Panel else PaintShapes.Sheet,
+        shadowElevation = if (wide) 12.dp else 18.dp,
+        border = BorderStroke(1.dp, palette.hairline),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (wide) Modifier else Modifier.navigationBarsPadding())
+                .padding(horizontal = 16.dp)
+                .padding(top = if (wide) 16.dp else 8.dp, bottom = 12.dp),
+        ) {
+            if (!wide) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(PaintShapes.Pill)
+                        .background(palette.muted.copy(alpha = 0.35f)),
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+
+            // 第一行：画笔 / 橡皮 + 撤销 / 重做 / 清空
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .clip(PaintShapes.Pill)
+                        .background(palette.surfaceAlt)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    ToolSegmentButton(
+                        icon = PaintIcons.Brush,
+                        label = "画笔",
+                        selected = state.tool == PaintTool.PEN,
+                        onClick = { onSelectTool(PaintTool.PEN) },
+                    )
+                    ToolSegmentButton(
+                        icon = PaintIcons.Eraser,
+                        label = "橡皮",
+                        selected = state.tool == PaintTool.ERASER,
+                        onClick = { onSelectTool(PaintTool.ERASER) },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                PaintIconButton(
+                    icon = PaintIcons.Undo,
+                    contentDescription = "撤销",
+                    enabled = state.canUndo,
+                    onClick = onUndo,
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Redo,
+                    contentDescription = "重做",
+                    enabled = state.canRedo,
+                    onClick = onRedo,
+                )
+                PaintIconButton(
+                    icon = PaintIcons.Trash,
+                    contentDescription = "清空",
+                    enabled = state.canClear,
+                    tint = if (state.canClear) palette.danger else null,
+                    onClick = onClear,
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 第二行：预设色板 + 自定义颜色，托盘底色与面板区分层次
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PaintShapes.Tray)
+                    .background(palette.surfaceAlt)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                ColorPalette.presets.forEachIndexed { index, argb ->
+                    RevealOnEnter(index = index) {
+                        ColorSwatch(
+                            argb = argb,
+                            selected = state.tool == PaintTool.PEN && state.colorArgb == argb,
+                            onClick = {
+                                onSelectColor(argb)
+                                if (state.tool != PaintTool.PEN) onSelectTool(PaintTool.PEN)
+                            },
+                        )
+                    }
+                }
+                RevealOnEnter(index = ColorPalette.presets.size) {
+                    CustomColorButton(
+                        selected = state.colorArgb !in ColorPalette.presets,
+                        onClick = onOpenColorPicker,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // 第三行：笔宽预览 + 滑杆
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PaintShapes.Menu)
+                    .background(palette.surfaceAlt)
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "粗细",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.width(6.dp))
+                BrushPreview(
+                    tool = state.tool,
+                    color = Color(state.colorArgb),
+                    fraction = BrushSizes.fraction(state.brushWidth),
+                )
+                Slider(
+                    value = BrushSizes.fraction(state.brushWidth),
+                    onValueChange = { onSelectBrushWidth(BrushSizes.fromFraction(it)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp)
+                        .semantics {
+                            contentDescription = "笔宽"
+                            stateDescription = PaintA11y.brushWidthLabel(state.brushWidth)
+                        },
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accent,
+                        activeTrackColor = palette.accent,
+                        inactiveTrackColor = palette.muted.copy(alpha = 0.28f),
+                        activeTickColor = Color.Transparent,
+                        inactiveTickColor = Color.Transparent,
+                    ),
+                )
+            }
+        }
     }
 }
 
