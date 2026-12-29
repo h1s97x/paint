@@ -48,7 +48,12 @@ class PaintingExporter(
         pruneOldShareFiles(dir)
         val actualName = ExportNaming.uniqueName(displayName) { candidate -> File(dir, candidate).exists() }
         val file = File(dir, actualName)
-        FileOutputStream(file).use { it.write(pngBytes) }
+        try {
+            FileOutputStream(file).use { it.write(pngBytes) }
+        } catch (error: Exception) {
+            runCatching { file.delete() }
+            throw error
+        }
         return FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
     }
 
@@ -99,16 +104,26 @@ class PaintingExporter(
         if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建画图目录")
         val actualName = ExportNaming.uniqueName(displayName) { candidate -> File(dir, candidate).exists() }
         val file = File(dir, actualName)
-        FileOutputStream(file).use { it.write(pngBytes) }
+        try {
+            FileOutputStream(file).use { it.write(pngBytes) }
+        } catch (error: Exception) {
+            runCatching { file.delete() }
+            throw error
+        }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, actualName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.DATA, file.absolutePath)
             put(MediaStore.MediaColumns.DATE_TAKEN, createdAtMs)
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        val uri = try {
+            resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        } catch (error: Exception) {
+            runCatching { file.delete() }
+            throw error
+        }
         if (uri == null) {
-            file.delete()
+            runCatching { file.delete() }
             throw IOException("无法写入系统相册")
         }
         return SavedPainting(uri = uri, displayName = actualName)

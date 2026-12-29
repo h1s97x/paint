@@ -27,10 +27,14 @@ class DraftStore(context: Context) {
     private val strokesFile = File(dir, STROKES_FILE)
     private val legacyBackgroundFile = File(dir, LEGACY_BACKGROUND_FILE)
 
-    /** 读取上次保存的草稿；没有画稿或草稿文件损坏时返回 null。 */
+    /** 读取上次保存的草稿；没有画稿、文件过大或草稿文件损坏时返回 null。 */
     fun load(): SavedDraft? {
         val raw = runCatching {
-            if (strokesFile.isFile) strokesFile.readText(Charsets.UTF_8) else null
+            if (strokesFile.isFile && strokesFile.length() <= MAX_DRAFT_BYTES) {
+                strokesFile.readText(Charsets.UTF_8)
+            } else {
+                null
+            }
         }.getOrNull()
         val snapshot = DraftCodec.decodeSnapshot(raw) ?: return null
         if (snapshot.current.isEmpty && snapshot.undo.isEmpty() && snapshot.redo.isEmpty()) return null
@@ -63,25 +67,34 @@ class DraftStore(context: Context) {
         }
     }
 
-    /** 删除不再被任何快照引用的底图文件（含旧式单底图文件），只保留 [keep] 中的 id。 */
+    /** 删除不再被任何快照引用的底图文件（含旧式单底图文件与残留临时文件），只保留 [keep] 中的 id。 */
     fun pruneBackgrounds(keep: Set<Long>) {
         deleteQuietly(legacyBackgroundFile)
         val files = runCatching { dir.listFiles() }.getOrNull() ?: return
         files.forEach { file ->
+            if (isTempFile(file.name)) {
+                deleteQuietly(file)
+                return@forEach
+            }
             val id = backgroundIdOf(file.name) ?: return@forEach
             if (id !in keep) deleteQuietly(file)
         }
     }
 
-    /** 清空草稿：删掉会话文本与全部底图文件（画布被清空后调用）。 */
+    /** 清空草稿：删掉会话文本、全部底图文件与残留临时文件（画布被清空后调用）。 */
     fun clear() {
         deleteQuietly(strokesFile)
         deleteQuietly(legacyBackgroundFile)
         val files = runCatching { dir.listFiles() }.getOrNull() ?: return
         files.forEach { file ->
-            if (backgroundIdOf(file.name) != null) deleteQuietly(file)
+            if (isTempFile(file.name) || backgroundIdOf(file.name) != null) deleteQuietly(file)
         }
     }
+
+    private fun isTempFile(fileName: String): Boolean =
+        fileName == "$STROKES_FILE.tmp" ||
+            fileName == "$LEGACY_BACKGROUND_FILE.tmp" ||
+            (fileName.startsWith(BACKGROUND_PREFIX) && fileName.endsWith("$BACKGROUND_SUFFIX.tmp"))
 
     private fun referencedBackgroundIds(snapshot: PaintSnapshot): Set<Long> = buildSet {
         snapshot.current.backgroundId?.let(::add)
@@ -124,5 +137,6 @@ class DraftStore(context: Context) {
         const val LEGACY_BACKGROUND_FILE = "draft_background.png"
         const val BACKGROUND_PREFIX = "draft_background_"
         const val BACKGROUND_SUFFIX = ".png"
+        const val MAX_DRAFT_BYTES = 8L * 1024 * 1024
     }
 }
