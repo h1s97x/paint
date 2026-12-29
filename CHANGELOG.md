@@ -19,3 +19,10 @@ The format is based on Keep a Changelog.
 - 通用组件与交互升级：`Modifier.pressable` 统一按压弹簧回弹（0.86–0.96 缩放）、水波纹与触感反馈；`RevealOnEnter` 为顶栏、画布、底部面板与色块提供错峰淡入上浮入场；图标按钮、画笔 / 橡皮分段按钮、色块（选中圆环 + 勾选标记）、自定义取色入口与笔宽预览重做；新增 `PaintSnackbarHost`、`PaintEmptyState`、`PaintLoadingOverlay` 与统一 `PaintDialogAction` 弹窗按钮；触感按 `PaintHaptic`（TICK / CLICK / CONFIRM）分档，Android 11+ 使用 `CLOCK_TICK` / `CONTEXT_CLICK` / `CONFIRM`，更低版本回退到 `CONTEXT_CLICK`，异常静默忽略。
 - 画图主界面与弹窗升级：根背景改为明暗上下渐变，顶栏右侧操作收进圆角悬浮停靠条，画布加 20dp 圆角、描边与抬升阴影，底部面板改为 28dp 上沿抽屉并带抓手；自定义颜色、清空确认、底图与外观弹窗统一 26dp 圆角、圆形图标徽标与主 / 次 / 危险按钮层次，外观选项行带选中底色、描边与单选反馈；新增启动窗明暗背景资源（浅色 `values/colors.xml` #F7F8FA、深色 `values-night/colors.xml` #12141A），避免冷启动闪白或闪黑。
 - 画作草稿自动保存与恢复：新增 `DraftCodec`（纯 Kotlin，版本头 `paint-draft-v1`，记录笔画、工具、颜色、宽度、坐标与底图标识，拒绝损坏 / 非有限数 / 超限数据）与 `DraftStore`（应用私有目录原子写入，底图单独存 PNG）；`PaintSession.restoreDraft` 替换文档并清空撤销 / 重做历史；`PaintViewModel` 在每次笔画结束、撤销 / 重做、清空、底图变更后按版本号去重串行落盘，启动时自动恢复草稿并提示「已恢复上次画作」，清空画布即清除草稿文件；新增 `DraftCodecTest` 10 项与 `PaintSessionTest` 2 项单测，JVM 单测合计 8 个测试类 61 项。
+
+## [0.0.1] - 2026-12-29
+
+### 变更
+
+- 套件统一发布：版本号统一为 `0.0.1`（`VERSION_NAME=0.0.1`，`VERSION_CODE=1`），与 ZenKit 其余 App 对齐。
+- 包名 / `applicationId` 未改动，功能与代码逻辑无变更。
