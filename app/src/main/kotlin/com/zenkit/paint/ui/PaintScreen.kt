@@ -40,7 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +58,7 @@ import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.DrawingDocument
+import com.zenkit.paint.domain.ExportFormat
 import com.zenkit.paint.domain.ExportOptions
 import com.zenkit.paint.domain.LayoutPolicy
 import com.zenkit.paint.domain.PaintA11y
@@ -95,13 +96,15 @@ fun PaintScreen(
     val palette = LocalPaintPalette.current
     val context = LocalContext.current
 
-    var showClearConfirm by remember { mutableStateOf(false) }
-    var showColorPicker by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) }
-    var showBackgroundMenu by remember { mutableStateOf(false) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var pendingLegacyOptions by remember { mutableStateOf<ExportOptions?>(null) }
-    var showHelp by remember(helpSeen) { mutableStateOf(!helpSeen) }
+    // 旋转屏幕 / 分屏等配置重建后保留弹窗开关与等待权限的导出规格
+    var showClearConfirm by rememberSaveable { mutableStateOf(false) }
+    var showColorPicker by rememberSaveable { mutableStateOf(false) }
+    var showThemeDialog by rememberSaveable { mutableStateOf(false) }
+    var showBackgroundMenu by rememberSaveable { mutableStateOf(false) }
+    var showExportDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingLegacyFormatName by rememberSaveable { mutableStateOf("") }
+    var pendingLegacyWidth by rememberSaveable { mutableStateOf(0) }
+    var showHelp by rememberSaveable(helpSeen) { mutableStateOf(!helpSeen) }
     val dismissHelp = {
         showHelp = false
         viewModel.setHelpSeen(true)
@@ -117,9 +120,13 @@ fun PaintScreen(
 
     // Android 8 / 8.1 写公共相册目录需要旧版存储权限；授权后按用户刚选的导出规格继续保存
     val legacyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val pending = pendingLegacyOptions
-        pendingLegacyOptions = null
-        if (granted && pending != null) viewModel.saveToGallery(pending)
+        val pendingFormat = pendingLegacyFormatName
+        val pendingWidth = pendingLegacyWidth
+        pendingLegacyFormatName = ""
+        pendingLegacyWidth = 0
+        if (granted && pendingFormat.isNotEmpty() && pendingWidth > 0) {
+            viewModel.saveToGallery(ExportOptions(ExportFormat.fromName(pendingFormat), pendingWidth))
+        }
     }
 
     val startSave = { options: ExportOptions ->
@@ -132,7 +139,8 @@ fun PaintScreen(
         if (PermissionPolicy.canSaveToGallery(sdkInt, grants)) {
             viewModel.saveToGallery(options)
         } else {
-            pendingLegacyOptions = options
+            pendingLegacyFormatName = options.format.name
+            pendingLegacyWidth = options.clampedWidth
             legacyPermissionLauncher.launch(PermissionPolicy.WRITE_EXTERNAL_STORAGE)
         }
     }

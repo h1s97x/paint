@@ -29,7 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import com.zenkit.paint.domain.ColorMath
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.ExportFormat
 import com.zenkit.paint.domain.ExportOptions
+import com.zenkit.paint.domain.HsvColor
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.ThemeMode
 import com.zenkit.paint.ui.components.PaintDialogAction
@@ -90,7 +92,12 @@ fun ColorPickerDialog(
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPaintPalette.current
-    var hsv by remember { mutableStateOf(ColorMath.argbToHsv(ColorPalette.opaque(initialArgb))) }
+    var hsv by rememberSaveable(
+        stateSaver = listSaver(
+            save = { listOf(it.hue, it.saturation, it.value) },
+            restore = { HsvColor(it[0], it[1], it[2]) },
+        ),
+    ) { mutableStateOf(ColorMath.argbToHsv(ColorPalette.opaque(initialArgb))) }
     val currentArgb = ColorMath.hsvToArgb(hsv.hue, hsv.saturation, hsv.value)
     // 拖动色相 / 饱和度 / 明度时，预览色块用短缓动跟随，避免生硬跳变
     val previewColor by animateColorAsState(
@@ -485,8 +492,9 @@ fun ExportDialog(
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPaintPalette.current
-    var format by remember { mutableStateOf(initialOptions.format) }
-    var width by remember { mutableStateOf(initialOptions.clampedWidth) }
+    var formatName by rememberSaveable { mutableStateOf(initialOptions.format.name) }
+    val format = ExportFormat.fromName(formatName)
+    var width by rememberSaveable { mutableStateOf(initialOptions.clampedWidth) }
     val paperLabel = when (paperStyle) {
         PaperStyle.WHITE -> "白纸"
         PaperStyle.CREAM -> "米黄纸"
@@ -545,7 +553,7 @@ fun ExportDialog(
                                 haptic = PaintHaptic.TICK,
                                 role = Role.RadioButton,
                                 shape = PaintShapes.Control,
-                                onClick = { format = option },
+                                onClick = { formatName = option.name },
                             )
                             .semantics { this.selected = selected }
                             .background(rowBackground)
