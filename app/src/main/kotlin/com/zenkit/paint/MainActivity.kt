@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
             backgroundLoader = container.backgroundLoader,
             exporter = container.exporter,
             settingsStore = container.settingsStore,
+            draftStore = container.draftStore,
         )
     }
 

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.zenkit.paint.data.BackgroundLoader
+import com.zenkit.paint.data.DraftStore
 import com.zenkit.paint.data.DrawingRenderer
 import com.zenkit.paint.data.PaintingExporter
 import com.zenkit.paint.data.PaintSettingsStore
@@ -23,21 +24,32 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * 画图界面状态持有者：把触摸绘制、工具切换、底图加载、导出 / 分享与外观设置接到 [PaintSession]、
- * 数据层与 [PaintUiState]。绘制规则本身全部在 domain 层的 [PaintSession] 中，这里只做编排。
+ * 画图界面状态持有者：把触摸绘制、工具切换、底图加载、导出 / 分享、外观设置与草稿自动保存
+ * 接到 [PaintSession]、数据层与 [PaintUiState]。绘制规则本身全部在 domain 层的 [PaintSession] 中，这里只做编排。
  */
 class PaintViewModel(
     private val backgroundLoader: BackgroundLoader,
     private val exporter: PaintingExporter,
     private val settingsStore: PaintSettingsStore,
+    private val draftStore: DraftStore,
     private val session: PaintSession = PaintSession(),
 ) : ViewModel() {
 
     private val backgroundBitmaps = mutableMapOf<Long, Bitmap>()
     private var nextBackgroundId = 1L
+
+    /** 启动时先恢复草稿，恢复完成前忽略绘制与操作，避免新旧画稿互相覆盖。 */
+    private var draftLoaded = false
+    @Volatile
+    private var persistVersion = 0
+    @Volatile
+    private var persistedBackgroundId: Long? = null
+    private val persistMutex = Mutex()
 
     private val _state = MutableStateFlow(PaintUiState())
     val state: StateFlow<PaintUiState> = _state.asStateFlow()
@@ -46,6 +58,7 @@ class PaintViewModel(
 
     init {
         publish()
+        restoreDraft()
     }
 
     fun selectTool(tool: PaintTool) {
@@ -64,18 +77,22 @@ class PaintViewModel(
     }
 
     fun startStroke(point: StrokePoint) {
+        if (!draftLoaded) return
         session.startStroke(point)
         publish()
     }
 
     fun extendStroke(point: StrokePoint) {
+        if (!draftLoaded) return
         session.extendStroke(point)
         publish()
     }
 
     fun finishStroke() {
+        if (!draftLoaded) return
         session.finishStroke()
         publish()
+        persistDraft()
     }
 
     fun cancelStroke() {
@@ -84,30 +101,38 @@ class PaintViewModel(
     }
 
     fun undo() {
+        if (!draftLoaded) return
         if (session.undo()) {
             pruneBackgrounds()
             publish()
+            persistDraft()
         }
     }
 
     fun redo() {
+        if (!draftLoaded) return
         if (session.redo()) {
             pruneBackgrounds()
             publish()
+            persistDraft()
         }
     }
 
     fun clear() {
+        if (!draftLoaded) return
         if (session.clear()) {
             pruneBackgrounds()
             publish()
+            persistDraft()
         }
     }
 
     fun removeBackground() {
+        if (!draftLoaded) return
         if (session.removeBackground()) {
             pruneBackgrounds()
             publish()
+            persistDraft()
         }
     }
 
@@ -117,7 +142,7 @@ class PaintViewModel(
 
     /** 从相册选中的图片作为底图：解码后登记为新底图并入历史，可撤销。 */
     fun pickBackground(uri: Uri) {
-        if (_state.value.busy) return
+        if (!draftLoaded || _state.value.busy) return
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             val bitmap = backgroundLoader.load(uri)
@@ -130,6 +155,7 @@ class PaintViewModel(
             session.setBackground(id)
             pruneBackgrounds()
             publish()
+            persistDraft()
             _state.update { it.copy(busy = false) }
         }
     }
@@ -147,7 +173,7 @@ class PaintViewModel(
     }
 
     private fun export(share: Boolean) {
-        if (_state.value.busy) return
+        if (!draftLoaded || _state.value.busy) return
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             // 在后台线程取快照并渲染，避免导出期间新笔画改变本次导出的文档
@@ -205,6 +231,73 @@ class PaintViewModel(
         }
     }
 
+    /** 启动时读取上次草稿；没有草稿或文件损坏时清掉残留文件并进入空白画布。 */
+    private fun restoreDraft() {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { draftStore.load() }.getOrNull()
+            }
+            if (saved == null) {
+                withContext(Dispatchers.IO) { runCatching { draftStore.clear() } }
+                draftLoaded = true
+                publish()
+                return@launch
+            }
+            val hadBackground = saved.document.backgroundId != null
+            val restoredDocument = if (hadBackground && saved.background != null) {
+                val id = nextBackgroundId++
+                backgroundBitmaps[id] = saved.background
+                persistedBackgroundId = id
+                saved.document.copy(backgroundId = id)
+            } else {
+                if (hadBackground) {
+                    // 底图位图缺失或损坏：放弃底图引用但保留笔画，并清掉不再匹配的底图文件
+                    withContext(Dispatchers.IO) { runCatching { draftStore.clearBackground() } }
+                    persistedBackgroundId = null
+                }
+                saved.document.copy(backgroundId = null)
+            }
+            session.restoreDraft(restoredDocument)
+            draftLoaded = true
+            publish()
+            _state.update { it.copy(message = "已恢复上次画作") }
+        }
+    }
+
+    /**
+     * 把当前文档写回本地草稿：笔画每次变更都写，底图仅在引用的底图发生变化时写。
+     * 多次连续变更只让最后一次真正落盘（版本号校验 + 互斥锁，写入都在 IO 线程）。
+     */
+    private fun persistDraft() {
+        if (!draftLoaded) return
+        val document = session.document
+        val backgroundId = document.backgroundId
+        val background = backgroundId?.let { backgroundBitmaps[it] }
+        val version = ++persistVersion
+        viewModelScope.launch(Dispatchers.IO) {
+            persistMutex.withLock {
+                if (version != persistVersion) return@withLock
+                runCatching {
+                    if (document.isEmpty) {
+                        draftStore.clear()
+                        persistedBackgroundId = null
+                    } else {
+                        draftStore.saveDocument(document)
+                        if (backgroundId != persistedBackgroundId) {
+                            if (background != null) {
+                                draftStore.saveBackground(background)
+                                persistedBackgroundId = backgroundId
+                            } else {
+                                draftStore.clearBackground()
+                                persistedBackgroundId = null
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun pruneBackgrounds() {
         val alive = session.referencedBackgroundIds()
         val iterator = backgroundBitmaps.keys.iterator()
@@ -236,12 +329,14 @@ class PaintViewModel(
             backgroundLoader: BackgroundLoader,
             exporter: PaintingExporter,
             settingsStore: PaintSettingsStore,
+            draftStore: DraftStore,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 PaintViewModel(
                     backgroundLoader = backgroundLoader,
                     exporter = exporter,
                     settingsStore = settingsStore,
+                    draftStore = draftStore,
                 )
             }
         }
