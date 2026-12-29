@@ -242,6 +242,48 @@ class PaintSessionTest {
     }
 
     @Test
+    fun restoreDraftReplacesDocumentAndClearsHistory() {
+        val session = session()
+        session.drawStroke(1f to 1f, 10f to 10f)
+        session.drawStroke(20f to 20f, 30f to 30f)
+        session.undo()
+        assertTrue(session.canUndo)
+        assertTrue(session.canRedo)
+
+        val restored = DrawingDocument(
+            strokes = listOf(Stroke(PaintTool.PEN, 0xFF279CF0.toInt(), 12f, listOf(StrokePoint(7f, 8f)))),
+            backgroundId = 9L,
+        )
+        session.restoreDraft(restored)
+
+        assertEquals(restored, session.document)
+        assertFalse(session.canUndo)
+        assertFalse(session.canRedo)
+        assertTrue(session.canClear)
+        assertFalse(session.isCanvasEmpty)
+        assertNull(session.activeStroke)
+        assertEquals(setOf(9L), session.referencedBackgroundIds())
+    }
+
+    @Test
+    fun restoreDraftCancelsActiveStrokeAndAllowsFreshUndo() {
+        val session = session()
+        session.drawStroke(1f to 1f, 10f to 10f)
+        session.startStroke(StrokePoint(20f, 20f))
+        session.restoreDraft(DrawingDocument(backgroundId = 3L))
+
+        assertNull(session.activeStroke)
+        assertFalse(session.canUndo)
+        assertEquals(3L, session.document.backgroundId)
+
+        // 恢复后可以继续编辑，新的操作正常进入撤销栈
+        session.drawStroke(5f to 5f, 15f to 15f)
+        assertTrue(session.canUndo)
+        session.undo()
+        assertEquals(DrawingDocument(backgroundId = 3L), session.document)
+    }
+
+    @Test
     fun historyIsTrimmedToMaxSize() {
         val session = session(maxHistory = 3)
         repeat(5) { index ->

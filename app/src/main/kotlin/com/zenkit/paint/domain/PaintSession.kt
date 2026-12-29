@@ -114,6 +114,14 @@ class PaintSession(
         return true
     }
 
+    /** 恢复草稿：直接替换当前文档并清空撤销 / 重做历史（恢复动作本身不再可撤销）。 */
+    fun restoreDraft(saved: DrawingDocument) {
+        activeStroke = null
+        document = saved
+        undoStack.clear()
+        redoStack.clear()
+    }
+
     /** 当前文档与撤销 / 重做栈中仍会被引用的底图 id，供界面层淘汰不再需要的位图。 */
     fun referencedBackgroundIds(): Set<Long> = buildSet {
         document.backgroundId?.let(::add)
