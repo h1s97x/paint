@@ -28,13 +28,16 @@ The format is based on Keep a Changelog.
 - 横屏 / 平板宽屏自适应：移除 `MainActivity` 竖屏锁定，新增 `LayoutPolicy`（600dp 宽屏断点、侧栏宽度上限 42%、画布 3:4 等比约束）与 `LayoutPolicyTest`；`PaintScreen` 在宽屏切换为左侧画布 + 右侧工具面板，窄屏保持底部面板，`PaintApp` 同步收窄宽屏提示条底部留白。
 - 草稿历史持久化（`paint-draft-v2`）：新增 `PaintSnapshot`，`PaintSession` 提供 `snapshot()` / `restoreSnapshot()` 保留撤销 / 重做历史并取消未提交笔画；`DraftCodec` 新增 `encodeSnapshot` / `decodeSnapshot`（共享笔画去重表 + 各快照索引，兼容读取 v1 草稿，逐项校验索引、底图标识、数量与历史深度，畸形数据整体丢弃）；`DraftStore` 改为按底图 id 分文件存储 PNG 并清理未引用文件（兼容旧式单底图文件），缺失或损坏的底图仅移除引用并保留笔画；`PaintViewModel` 草稿恢复与保存改为整份会话快照，清空画布仍清除草稿；撤销 / 重做目标栈统一按 100 步上限截断。
 - 配置重建状态保留：`PaintScreen` 各弹窗开关、Android 8 / 9 待授权导出规格，以及 `ExportDialog` 的格式 / 尺寸选择与 `ColorPickerDialog` 的 HSV 数值改用 `rememberSaveable`，旋转屏幕 / 分屏 / 主题重建后弹窗与已选状态不丢失，权限弹窗期间重建也会按原规格继续保存。
-- 新增 `DraftSnapshotTest` 15 项单测（快照往返、笔画去重、v1 兼容、CRLF、畸形数据、历史栈截断与恢复后继续编辑）；本轮累计 JVM 单测 14 个测试类共 104 项。
+- 新增 `DraftSnapshotTest` 15 项单测（快照往返、笔画去重、v1 兼容、CRLF、畸形数据、历史栈截断与恢复后继续编辑）；健壮性轮次补充 10 项单测（非有限输入、设置畸形段、清空竞态与多点文件名去重）；本轮累计 JVM 单测 14 个测试类共 114 项。
 
 ### Fixed
 
 - Android 8.x 横拍 / 镜像底图不再以未旋转方向显示（读取 EXIF 方向后旋正）。
 - 深色主题下可选用深色纸面或米黄纸面，不再强制白纸；导出支持透明 PNG 与 JPG，不再局限于 1080×1440 白底 PNG。
 - 旋转屏幕 / 分屏等配置重建不再关闭已打开的弹窗或丢失导出格式 / 尺寸、取色滑杆与待授权导出规格。
+- 非有限数值输入不再导致异常或错位：HSV 取色通道（NaN / Infinity）、笔宽分率、布局约束、底图目标尺寸与落笔 / 拖动坐标均安全兜底，设置中的 NaN / Infinity 笔宽回退默认值或上下限。
+- 草稿文件超过 8 MB 时按损坏处理直接忽略，清理 / 裁剪底图时一并删除残留的 `.tmp` 临时文件，避免无效草稿拖慢启动或占用空间。
+- 导出、分享与 Android 8/9 旧版相册写入失败时删除未完成文件，不再在缓存或相册目录留下残缺文件。
 
 ## [0.0.1] - 2026-12-29
 
