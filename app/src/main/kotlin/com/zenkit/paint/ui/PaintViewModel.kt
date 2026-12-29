@@ -12,10 +12,12 @@ import com.zenkit.paint.data.DraftStore
 import com.zenkit.paint.data.DrawingRenderer
 import com.zenkit.paint.data.PaintingExporter
 import com.zenkit.paint.data.PaintSettingsStore
+import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportNaming
 import com.zenkit.paint.domain.ExportOptions
 import com.zenkit.paint.domain.PaintSession
 import com.zenkit.paint.domain.PaintSettings
+import com.zenkit.paint.domain.PaintSnapshot
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.StrokePoint
@@ -49,8 +51,7 @@ class PaintViewModel(
     private var draftLoaded = false
     @Volatile
     private var persistVersion = 0
-    @Volatile
-    private var persistedBackgroundId: Long? = null
+    private val persistedBackgroundIds = mutableSetOf<Long>()
     private val persistMutex = Mutex()
 
     private val _state = MutableStateFlow(PaintUiState())
@@ -260,7 +261,7 @@ class PaintViewModel(
         }
     }
 
-    /** 启动时读取上次草稿；没有草稿或文件损坏时清掉残留文件并进入空白画布。 */
+    /** 启动时读取上次草稿（含撤销 / 重做历史与底图）；没有草稿或文件损坏时清掉残留文件并进入空白画布。 */
     private fun restoreDraft() {
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) {
@@ -272,21 +273,25 @@ class PaintViewModel(
                 publish()
                 return@launch
             }
-            val hadBackground = saved.document.backgroundId != null
-            val restoredDocument = if (hadBackground && saved.background != null) {
-                val id = nextBackgroundId++
-                backgroundBitmaps[id] = saved.background
-                persistedBackgroundId = id
-                saved.document.copy(backgroundId = id)
-            } else {
-                if (hadBackground) {
-                    // 底图位图缺失或损坏：放弃底图引用但保留笔画，并清掉不再匹配的底图文件
-                    withContext(Dispatchers.IO) { runCatching { draftStore.clearBackground() } }
-                    persistedBackgroundId = null
-                }
-                saved.document.copy(backgroundId = null)
+            val available = saved.backgrounds
+            fun sanitize(document: DrawingDocument): DrawingDocument {
+                val id = document.backgroundId ?: return document
+                // 底图位图缺失或损坏：放弃底图引用但保留笔画
+                return if (id in available) document else document.copy(backgroundId = null)
             }
-            session.restoreDraft(restoredDocument)
+            val restored = saved.snapshot.let { snapshot ->
+                PaintSnapshot(
+                    current = sanitize(snapshot.current),
+                    undo = snapshot.undo.map(::sanitize),
+                    redo = snapshot.redo.map(::sanitize),
+                )
+            }
+            // 沿用草稿里的底图 id（磁盘文件同名），仅把自增计数器推到最大 id 之后避免冲突
+            available.forEach { (id, bitmap) -> backgroundBitmaps[id] = bitmap }
+            nextBackgroundId = maxOf(nextBackgroundId, (available.keys.maxOrNull() ?: 0L) + 1L)
+            persistedBackgroundIds.clear()
+            persistedBackgroundIds.addAll(available.keys)
+            session.restoreSnapshot(restored)
             draftLoaded = true
             publish()
             _state.update { it.copy(message = "已恢复上次画作") }
@@ -294,33 +299,34 @@ class PaintViewModel(
     }
 
     /**
-     * 把当前文档写回本地草稿：笔画每次变更都写，底图仅在引用的底图发生变化时写。
+     * 把当前会话快照（当前文档 + 撤销 / 重做历史）写回本地草稿：每次变更都写，底图仅在新增引用时写。
      * 多次连续变更只让最后一次真正落盘（版本号校验 + 互斥锁，写入都在 IO 线程）。
      */
     private fun persistDraft() {
         if (!draftLoaded) return
-        val document = session.document
-        val backgroundId = document.backgroundId
-        val background = backgroundId?.let { backgroundBitmaps[it] }
+        val snapshot = session.snapshot()
+        val referenced = session.referencedBackgroundIds()
+        val backgrounds = buildMap {
+            referenced.forEach { id -> backgroundBitmaps[id]?.let { put(id, it) } }
+        }
         val version = ++persistVersion
         viewModelScope.launch(Dispatchers.IO) {
             persistMutex.withLock {
                 if (version != persistVersion) return@withLock
                 runCatching {
-                    if (document.isEmpty) {
+                    if (snapshot.current.isEmpty) {
                         draftStore.clear()
-                        persistedBackgroundId = null
+                        persistedBackgroundIds.clear()
                     } else {
-                        draftStore.saveDocument(document)
-                        if (backgroundId != persistedBackgroundId) {
-                            if (background != null) {
-                                draftStore.saveBackground(background)
-                                persistedBackgroundId = backgroundId
-                            } else {
-                                draftStore.clearBackground()
-                                persistedBackgroundId = null
-                            }
+                        draftStore.saveSnapshot(snapshot)
+                        val pending = referenced - persistedBackgroundIds
+                        pending.forEach { id ->
+                            val bitmap = backgrounds[id] ?: return@forEach
+                            draftStore.saveBackground(id, bitmap)
+                            persistedBackgroundIds.add(id)
                         }
+                        persistedBackgroundIds.retainAll(referenced)
+                        draftStore.pruneBackgrounds(persistedBackgroundIds.toSet())
                     }
                 }
             }

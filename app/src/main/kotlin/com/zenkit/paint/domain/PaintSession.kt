@@ -82,6 +82,7 @@ class PaintSession(
         activeStroke = null
         val previous = undoStack.removeLastOrNull() ?: return false
         redoStack.addLast(document)
+        while (redoStack.size > maxHistory.coerceAtLeast(1)) redoStack.removeFirst()
         document = previous
         return true
     }
@@ -90,6 +91,7 @@ class PaintSession(
         activeStroke = null
         val next = redoStack.removeLastOrNull() ?: return false
         undoStack.addLast(document)
+        while (undoStack.size > maxHistory.coerceAtLeast(1)) undoStack.removeFirst()
         document = next
         return true
     }
@@ -116,10 +118,25 @@ class PaintSession(
 
     /** 恢复草稿：直接替换当前文档并清空撤销 / 重做历史（恢复动作本身不再可撤销）。 */
     fun restoreDraft(saved: DrawingDocument) {
+        restoreSnapshot(PaintSnapshot(current = saved))
+    }
+
+    /** 导出当前完整会话快照（当前文档 + 撤销 / 重做栈），用于草稿持久化。 */
+    fun snapshot(): PaintSnapshot = PaintSnapshot(
+        current = document,
+        undo = undoStack.toList(),
+        redo = redoStack.toList(),
+    )
+
+    /** 从快照恢复会话：保留撤销 / 重做历史，并取消未提交的一笔；历史深度按 [maxHistory] 截断。 */
+    fun restoreSnapshot(snapshot: PaintSnapshot) {
         activeStroke = null
-        document = saved
+        document = snapshot.current
+        val limit = maxHistory.coerceAtLeast(1)
         undoStack.clear()
+        undoStack.addAll(snapshot.undo.takeLast(limit))
         redoStack.clear()
+        redoStack.addAll(snapshot.redo.takeLast(limit))
     }
 
     /** 当前文档与撤销 / 重做栈中仍会被引用的底图 id，供界面层淘汰不再需要的位图。 */
