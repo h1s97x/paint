@@ -60,6 +60,7 @@ fun PaintApp(viewModel: PaintViewModel) {
             viewModel = viewModel,
             state = state,
             themeMode = settings.themeMode,
+            paperStyle = settings.paperStyle,
         )
         PaintSnackbarHost(
             hostState = snackbarHostState,

@@ -11,23 +11,30 @@ import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ImageFit
 import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.Stroke
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
 /**
- * 把文档按逻辑画布尺寸离屏渲染为 Bitmap：白纸 → 底图（等比居中）→ 笔画图层。
- * 笔画单独画在一张透明图层上，橡皮擦用 CLEAR 混合擦除该层像素，露出下方底图 / 白纸，
+ * 把文档离屏渲染为 Bitmap：纸面（[paperColorArgb]，传 null 表示透明底）→ 底图（等比居中）→ 笔画图层。
+ * 笔画单独画在一张透明图层上，橡皮擦用 CLEAR 混合擦除该层像素，露出下方底图 / 纸面，
  * 因此屏幕预览（独立离屏图层）与导出结果表现一致。
  */
 object DrawingRenderer {
 
-    fun render(document: DrawingDocument, background: Bitmap?): Bitmap {
+    fun render(
+        document: DrawingDocument,
+        background: Bitmap?,
+        paperColorArgb: Int? = PaperStyle.WHITE.argb,
+    ): Bitmap {
         val width = CanvasSpec.WIDTH
         val height = CanvasSpec.HEIGHT
         val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
-        canvas.drawColor(android.graphics.Color.WHITE)
+        if (paperColorArgb != null) {
+            canvas.drawColor(paperColorArgb)
+        }
 
         if (background != null && !background.isRecycled) {
             val fit = ImageFit.fitCenter(background.width, background.height, width.toFloat(), height.toFloat())

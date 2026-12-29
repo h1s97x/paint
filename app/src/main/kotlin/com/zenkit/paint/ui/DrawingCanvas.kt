@@ -34,6 +34,7 @@ import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ImageFit
 import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.Stroke
 import com.zenkit.paint.domain.StrokePoint
 import com.zenkit.paint.ui.theme.PaintShapes
@@ -44,7 +45,7 @@ import kotlin.math.roundToInt
  * 因此预览与导出结果一致、与屏幕尺寸无关。
  *
  * 分两层绘制：
- * 1. 纸面层：白纸 + 等比居中裁剪的底图（普通混合）。
+ * 1. 纸面层：[paperStyle] 指定的纸面颜色 + 等比居中裁剪的底图（普通混合）。
  * 2. 笔画层：独立离屏图层，橡皮擦用 [BlendMode.Clear] 擦掉本层像素，
  *    露出下面的纸面 / 底图，而不是涂成白色。
  */
@@ -57,6 +58,7 @@ fun DrawingCanvas(
     onStrokeMove: (StrokePoint) -> Unit,
     onStrokeEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    paperStyle: PaperStyle = PaperStyle.WHITE,
 ) {
     val backgroundImage = remember(background) { background?.asImageBitmap() }
     val currentStart by rememberUpdatedState(onStrokeStart)
@@ -67,7 +69,7 @@ fun DrawingCanvas(
         modifier = modifier
             .semantics { contentDescription = "画图画布" }
             .clip(PaintShapes.Canvas)
-            .background(Color.White)
+            .background(Color(paperStyle.argb))
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -100,7 +102,7 @@ fun DrawingCanvas(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Color.White)
+            drawRect(Color(paperStyle.argb))
             if (backgroundImage != null) {
                 val fit = ImageFit.fitCenter(
                     srcWidth = backgroundImage.width,

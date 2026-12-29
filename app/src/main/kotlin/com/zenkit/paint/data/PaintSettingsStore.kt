@@ -6,6 +6,7 @@ import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.PaintSettings
 import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.SettingsCodec
 import com.zenkit.paint.domain.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,8 @@ class PaintSettingsStore(context: Context) {
     }
 
     fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
+
+    fun setPaperStyle(style: PaperStyle) = update { it.copy(paperStyle = style) }
 
     fun setBrushTool(tool: PaintTool) = update { it.copy(tool = tool) }
 

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zenkit.paint.domain.ColorMath
 import com.zenkit.paint.domain.ColorPalette
+import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.ThemeMode
 import com.zenkit.paint.ui.components.PaintDialogAction
 import com.zenkit.paint.ui.components.PaintDialogActionStyle
@@ -311,11 +312,13 @@ fun BackgroundDialog(
     )
 }
 
-/** 外观模式：跟随系统 / 浅色 / 深色，选中项用暖色底 + 强调色描边标记。 */
+/** 外观模式与纸面风格：跟随系统 / 浅色 / 深色，以及白纸 / 米黄纸 / 深色纸，选中项用强调色描边标记。 */
 @Composable
 fun ThemeDialog(
     currentMode: ThemeMode,
+    currentPaperStyle: PaperStyle,
     onSelect: (ThemeMode) -> Unit,
+    onSelectPaper: (PaperStyle) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPaintPalette.current
@@ -381,6 +384,73 @@ fun ThemeDialog(
                         Text(text = label, style = MaterialTheme.typography.bodyLarge, color = palette.text)
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "纸面",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.height(4.dp))
+                PaperStyle.entries.forEach { style ->
+                    val label = when (style) {
+                        PaperStyle.WHITE -> "白纸"
+                        PaperStyle.CREAM -> "米黄纸"
+                        PaperStyle.DARK -> "深色纸"
+                    }
+                    val selected = style == currentPaperStyle
+                    val rowBackground by animateColorAsState(
+                        targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
+                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        label = "paperRowBackground",
+                    )
+                    val rowBorder by animateColorAsState(
+                        targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
+                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        label = "paperRowBorder",
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .pressable(
+                                scaleDown = 0.97f,
+                                haptic = PaintHaptic.TICK,
+                                role = Role.RadioButton,
+                                shape = PaintShapes.Control,
+                                onClick = { onSelectPaper(style) },
+                            )
+                            .semantics { this.selected = selected }
+                            .background(rowBackground)
+                            .border(1.5.dp, rowBorder, PaintShapes.Control)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(Color(style.argb))
+                                .border(1.dp, palette.hairline, CircleShape),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = palette.text)
+                        Spacer(Modifier.weight(1f))
+                        if (selected) {
+                            Icon(
+                                imageVector = PaintIcons.Check,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "纸面颜色会随作品一起预览与导出",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
             }
         },
         confirmButton = {

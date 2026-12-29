@@ -16,6 +16,7 @@ import com.zenkit.paint.domain.ExportNaming
 import com.zenkit.paint.domain.PaintSession
 import com.zenkit.paint.domain.PaintSettings
 import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.StrokePoint
 import com.zenkit.paint.domain.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -148,6 +149,10 @@ class PaintViewModel(
         settingsStore.setThemeMode(mode)
     }
 
+    fun setPaperStyle(style: PaperStyle) {
+        settingsStore.setPaperStyle(style)
+    }
+
     /** 从相册选中的图片作为底图：解码后登记为新底图并入历史，可撤销。 */
     fun pickBackground(uri: Uri) {
         if (!draftLoaded || _state.value.busy) return
@@ -189,7 +194,11 @@ class PaintViewModel(
             val background = document.backgroundId?.let { backgroundBitmaps[it] }
             val encoded = runCatching {
                 withContext(Dispatchers.Default) {
-                    val bitmap = DrawingRenderer.render(document, background)
+                    val bitmap = DrawingRenderer.render(
+                        document = document,
+                        background = background,
+                        paperColorArgb = settingsStore.settings.value.paperStyle.argb,
+                    )
                     try {
                         DrawingRenderer.encodePng(bitmap)
                     } finally {

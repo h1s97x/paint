@@ -52,6 +52,7 @@ import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.PermissionPolicy
 import com.zenkit.paint.domain.ThemeMode
 import com.zenkit.paint.ui.components.BrushPreview
@@ -76,6 +77,7 @@ fun PaintScreen(
     viewModel: PaintViewModel,
     state: PaintUiState,
     themeMode: ThemeMode,
+    paperStyle: PaperStyle = PaperStyle.WHITE,
 ) {
     val palette = LocalPaintPalette.current
     val context = LocalContext.current
@@ -177,7 +179,7 @@ fun PaintScreen(
                 }
             }
 
-            // 画布区：保持固定 3:4 比例并居中，纸面始终为白色
+            // 画布区：保持固定 3:4 比例并居中，纸面颜色跟随纸面风格设置
             RevealOnEnter(index = 1, modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Box(
                     modifier = Modifier
@@ -191,7 +193,7 @@ fun PaintScreen(
                             .aspectRatio(CanvasSpec.ASPECT_RATIO)
                             .shadow(10.dp, PaintShapes.Canvas)
                             .clip(PaintShapes.Canvas)
-                            .background(Color.White)
+                            .background(Color(paperStyle.argb))
                             .border(1.dp, palette.hairline, PaintShapes.Canvas),
                     ) {
                         DrawingCanvas(
@@ -202,10 +204,12 @@ fun PaintScreen(
                             onStrokeMove = viewModel::extendStroke,
                             onStrokeEnd = viewModel::finishStroke,
                             modifier = Modifier.fillMaxSize(),
+                            paperStyle = paperStyle,
                         )
                         // 首笔落下即淡出，清空 / 撤销回空画布时再轻弹淡入
                         CanvasEmptyHint(
                             visible = state.canvasEmpty,
+                            paperStyle = paperStyle,
                             modifier = Modifier.align(Alignment.Center),
                         )
                     }
@@ -387,9 +391,14 @@ fun PaintScreen(
     if (showThemeDialog) {
         ThemeDialog(
             currentMode = themeMode,
+            currentPaperStyle = paperStyle,
             onSelect = { mode ->
                 showThemeDialog = false
                 viewModel.setThemeMode(mode)
+            },
+            onSelectPaper = { style ->
+                showThemeDialog = false
+                viewModel.setPaperStyle(style)
             },
             onDismiss = { showThemeDialog = false },
         )
@@ -414,6 +423,7 @@ fun PaintScreen(
 @Composable
 private fun CanvasEmptyHint(
     visible: Boolean,
+    paperStyle: PaperStyle,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -426,6 +436,6 @@ private fun CanvasEmptyHint(
             ),
         exit = fadeOut(tween(PaintMotion.Fast, easing = PaintMotion.ExitEasing)),
     ) {
-        PaintEmptyState()
+        PaintEmptyState(paperStyle = paperStyle)
     }
 }

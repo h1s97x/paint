@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.PaintTool
+import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.ui.theme.LocalPaintPalette
 import com.zenkit.paint.ui.theme.PaintMotion
 import com.zenkit.paint.ui.theme.PaintShapes
@@ -444,10 +445,39 @@ fun PaintSnackbarHost(
 
 /**
  * 空画布提示：双层暖色圆环 + 画笔图标 + 标题与提示语。
- * 画布纸面无论明暗主题都为白色，所以这里使用固定的纸面配色，不随调色板变化。
+ * 配色跟随当前纸面风格（白纸 / 米黄 / 深色），与画布纸面保持协调。
  */
 @Composable
-fun PaintEmptyState(modifier: Modifier = Modifier) {
+fun PaintEmptyState(
+    paperStyle: PaperStyle = PaperStyle.WHITE,
+    modifier: Modifier = Modifier,
+) {
+    val colors = when (paperStyle) {
+        PaperStyle.WHITE -> EmptyStateColors(
+            outer = Color(0xFFFFF1E3),
+            middle = Color(0xFFFFDFC2),
+            inner = Color(0xFFFFF8F1),
+            icon = Color(0xFFB45200),
+            title = Color(0xFF5F6268),
+            subtitle = Color(0xFF8A8D94),
+        )
+        PaperStyle.CREAM -> EmptyStateColors(
+            outer = Color(0xFFEDE0C8),
+            middle = Color(0xFFE0CEAA),
+            inner = Color(0xFFFBF6EA),
+            icon = Color(0xFF8A5A1F),
+            title = Color(0xFF5E5544),
+            subtitle = Color(0xFF8B8069),
+        )
+        PaperStyle.DARK -> EmptyStateColors(
+            outer = Color(0xFF2A2E38),
+            middle = Color(0xFF363B48),
+            inner = Color(0xFF23262F),
+            icon = Color(0xFFF3B36B),
+            title = Color(0xFFD9DDE6),
+            subtitle = Color(0xFF989EAC),
+        )
+    }
     Column(
         modifier = modifier.padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -457,25 +487,25 @@ fun PaintEmptyState(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .background(Color(0xFFFFF1E3)),
+                    .background(colors.outer),
             )
             Box(
                 modifier = Modifier
                     .size(68.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFFDFC2)),
+                    .background(colors.middle),
             )
             Box(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFFF8F1)),
+                    .background(colors.inner),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = PaintIcons.Brush,
                     contentDescription = null,
-                    tint = Color(0xFFB45200),
+                    tint = colors.icon,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -484,16 +514,25 @@ fun PaintEmptyState(modifier: Modifier = Modifier) {
         Text(
             text = "在画布上拖动即可开始画图",
             style = MaterialTheme.typography.titleSmall,
-            color = Color(0xFF5F6268),
+            color = colors.title,
         )
         Spacer(Modifier.height(4.dp))
         Text(
             text = "选个颜色，随手画点什么吧",
             style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF8A8D94),
+            color = colors.subtitle,
         )
     }
 }
+
+private data class EmptyStateColors(
+    val outer: Color,
+    val middle: Color,
+    val inner: Color,
+    val icon: Color,
+    val title: Color,
+    val subtitle: Color,
+)
 
 /** 处理中遮罩：暗化背景 + 居中圆角卡片（转圈、主文案 [label]、副文案 [hint]），显示期间拦截触摸。 */
 @Composable

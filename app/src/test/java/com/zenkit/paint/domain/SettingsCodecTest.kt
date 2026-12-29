@@ -10,6 +10,7 @@ class SettingsCodecTest {
         val defaults = PaintSettings()
         assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
         assertEquals(PaintTool.PEN, defaults.tool)
+        assertEquals(PaperStyle.WHITE, defaults.paperStyle)
         assertEquals(ColorPalette.DEFAULT, defaults.brushColorArgb)
         assertEquals(BrushSizes.DEFAULT, defaults.brushWidth)
         assertEquals(defaults, SettingsCodec.decode(null))
@@ -46,6 +47,7 @@ class SettingsCodecTest {
     fun brushSettingsRoundTrip() {
         val settings = PaintSettings(
             themeMode = ThemeMode.LIGHT,
+            paperStyle = PaperStyle.CREAM,
             tool = PaintTool.ERASER,
             brushColorArgb = 0xFFE53935.toInt(),
             brushWidth = 27.5f,
@@ -55,8 +57,16 @@ class SettingsCodecTest {
 
     @Test
     fun decodeIgnoresUnknownKeysAndInvalidValues() {
-        val decoded = SettingsCodec.decode("theme=DARK;tool=SPRAY;color=not-a-color;width=abc;extra=1")
+        val decoded = SettingsCodec.decode("theme=DARK;paper=GLASS;tool=SPRAY;color=not-a-color;width=abc;extra=1")
         assertEquals(PaintSettings(themeMode = ThemeMode.DARK), decoded)
+    }
+
+    @Test
+    fun allPaperStylesRoundTrip() {
+        PaperStyle.entries.forEach { style ->
+            val settings = PaintSettings(paperStyle = style)
+            assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+        }
     }
 
     @Test
