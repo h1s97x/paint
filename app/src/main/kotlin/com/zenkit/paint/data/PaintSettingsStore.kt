@@ -39,6 +39,8 @@ class PaintSettingsStore(context: Context) {
 
     fun setBrushWidth(width: Float) = update { it.copy(brushWidth = BrushSizes.clamp(width)) }
 
+    fun setHelpSeen(seen: Boolean) = update { it.copy(helpSeen = seen) }
+
     companion object {
         const val PREFS_NAME = "paint_settings"
         const val KEY_SETTINGS = "settings"

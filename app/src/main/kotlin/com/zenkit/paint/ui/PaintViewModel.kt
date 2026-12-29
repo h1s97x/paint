@@ -154,6 +154,10 @@ class PaintViewModel(
         settingsStore.setPaperStyle(style)
     }
 
+    fun setHelpSeen(seen: Boolean) {
+        settingsStore.setHelpSeen(seen)
+    }
+
     /** 从相册选中的图片作为底图：解码后登记为新底图并入历史，可撤销。 */
     fun pickBackground(uri: Uri) {
         if (!draftLoaded || _state.value.busy) return

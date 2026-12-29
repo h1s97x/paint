@@ -11,6 +11,7 @@ class SettingsCodecTest {
         assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
         assertEquals(PaintTool.PEN, defaults.tool)
         assertEquals(PaperStyle.WHITE, defaults.paperStyle)
+        assertEquals(false, defaults.helpSeen)
         assertEquals(ColorPalette.DEFAULT, defaults.brushColorArgb)
         assertEquals(BrushSizes.DEFAULT, defaults.brushWidth)
         assertEquals(defaults, SettingsCodec.decode(null))
@@ -85,5 +86,12 @@ class SettingsCodecTest {
         assertEquals(PaintTool.PEN, decoded.tool)
         assertEquals(0xFFFFFFFF.toInt(), decoded.brushColorArgb)
         assertEquals(18.5f, decoded.brushWidth)
+    }
+
+    @Test
+    fun helpSeenFlagRoundTripsAndFallsBackToFalse() {
+        assertEquals(PaintSettings(helpSeen = true), SettingsCodec.decode(SettingsCodec.encode(PaintSettings(helpSeen = true))))
+        assertEquals(false, SettingsCodec.decode("theme=DARK;help=yes").helpSeen)
+        assertEquals(false, SettingsCodec.decode("theme=DARK").helpSeen)
     }
 }

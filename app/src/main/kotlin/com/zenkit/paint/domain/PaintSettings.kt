@@ -11,13 +11,14 @@ enum class ThemeMode {
     }
 }
 
-/** 画图本地设置：外观模式、纸面风格与画笔工具、颜色、粗细（下次启动继续沿用）。 */
+/** 画图本地设置：外观模式、纸面风格、画笔工具 / 颜色 / 粗细与首次帮助标记。 */
 data class PaintSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val paperStyle: PaperStyle = PaperStyle.WHITE,
     val tool: PaintTool = PaintTool.PEN,
     val brushColorArgb: Int = ColorPalette.DEFAULT,
     val brushWidth: Float = BrushSizes.DEFAULT,
+    val helpSeen: Boolean = false,
 )
 
 /**
@@ -31,6 +32,7 @@ object SettingsCodec {
         "tool=${settings.tool.name}",
         "color=${ColorPalette.hex(settings.brushColorArgb)}",
         "width=${BrushSizes.clamp(settings.brushWidth)}",
+        "help=${settings.helpSeen}",
     ).joinToString(";")
 
     fun decode(raw: String?): PaintSettings {
@@ -52,6 +54,7 @@ object SettingsCodec {
             tool = PaintTool.fromName(fields["tool"]),
             brushColorArgb = fields["color"]?.let(ColorPalette::parseHex) ?: ColorPalette.DEFAULT,
             brushWidth = fields["width"]?.toFloatOrNull()?.let(BrushSizes::clamp) ?: BrushSizes.DEFAULT,
+            helpSeen = fields["help"]?.toBooleanStrictOrNull() ?: false,
         )
     }
 }

@@ -167,6 +167,19 @@ object PaintIcons {
         }
     }
 
+    /** 使用帮助：圆圈问号。 */
+    val Help: ImageVector by lazy {
+        strokeIcon("Help") {
+            circle(12f, 12f, 8.5f)
+            moveTo(9.4f, 9.2f)
+            curveTo(9.7f, 7.6f, 11f, 6.8f, 12.4f, 7.1f)
+            curveTo(13.9f, 7.4f, 14.6f, 8.8f, 14f, 10.2f)
+            curveTo(13.5f, 11.3f, 12f, 11.6f, 12f, 13.2f)
+            moveTo(12f, 16.5f)
+            lineTo(12.01f, 16.5f)
+        }
+    }
+
     val Add: ImageVector by lazy {
         strokeIcon("Add") {
             moveTo(12f, 5f)

@@ -79,6 +79,7 @@ fun PaintScreen(
     state: PaintUiState,
     themeMode: ThemeMode,
     paperStyle: PaperStyle = PaperStyle.WHITE,
+    helpSeen: Boolean = true,
 ) {
     val palette = LocalPaintPalette.current
     val context = LocalContext.current
@@ -89,6 +90,11 @@ fun PaintScreen(
     var showBackgroundMenu by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var pendingLegacyOptions by remember { mutableStateOf<ExportOptions?>(null) }
+    var showHelp by remember(helpSeen) { mutableStateOf(!helpSeen) }
+    val dismissHelp = {
+        showHelp = false
+        viewModel.setHelpSeen(true)
+    }
 
     // 系统相册选择器（Photo Picker）：无需读取媒体权限，只拿到用户选中的那张图
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -171,6 +177,11 @@ fun PaintScreen(
                                 contentDescription = "分享",
                                 enabled = !state.busy,
                                 onClick = viewModel::share,
+                            )
+                            PaintIconButton(
+                                icon = PaintIcons.Help,
+                                contentDescription = "使用帮助",
+                                onClick = { showHelp = true },
                             )
                             PaintIconButton(
                                 icon = PaintIcons.Theme,
@@ -431,6 +442,10 @@ fun PaintScreen(
             },
             onDismiss = { showExportDialog = false },
         )
+    }
+
+    if (showHelp) {
+        HelpDialog(onDismiss = dismissHelp)
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -650,6 +651,65 @@ fun ExportDialog(
                 text = "取消",
                 onClick = onDismiss,
                 style = PaintDialogActionStyle.Secondary,
+            )
+        },
+    )
+}
+
+/** 应用内帮助与手势引导：首次打开自动展示一次，之后可从顶栏问号按钮再次查看。 */
+@Composable
+fun HelpDialog(
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    val sections = listOf(
+        "开始画图" to "在画布上按住拖动即可落笔，单点点击会留下圆点。",
+        "工具与颜色" to "底部面板切换画笔 / 橡皮，点色块或「自定义」取色，「粗细」滑杆调节笔宽；橡皮以镂空方式擦除笔画并露出底图。",
+        "底图与草稿" to "顶栏相册按钮可选取、更换或移除底图；笔画与底图会自动保存为草稿，下次打开自动恢复，清空画布会一并清除草稿。",
+        "撤销与保存" to "撤销 / 重做最多保留 100 步；保存时可选择 PNG 纸面底色、透明 PNG 或 JPG 以及输出尺寸，分享以 PNG 发送当前画作。",
+        "外观与纸面" to "顶栏外观按钮可切换跟随系统 / 浅色 / 深色，并选择白纸、米黄纸或深色纸；纸面颜色会随作品预览与导出。",
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = PaintShapes.Panel,
+        icon = {
+            DialogIconBadge(
+                icon = PaintIcons.Help,
+                tint = palette.onAccentSoft,
+                background = palette.accentSoft,
+            )
+        },
+        title = {
+            Text(text = "画图帮助", style = MaterialTheme.typography.titleMedium, color = palette.text)
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                sections.forEachIndexed { index, (title, body) ->
+                    if (index > 0) Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.onAccentSoft,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            PaintDialogAction(
+                text = "知道了",
+                onClick = onDismiss,
+                style = PaintDialogActionStyle.Primary,
             )
         },
     )
