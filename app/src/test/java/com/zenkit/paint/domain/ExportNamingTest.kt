@@ -16,6 +16,12 @@ class ExportNamingTest {
     }
 
     @Test
+    fun fileNameUsesFormatExtension() {
+        assertEquals("画图_20261228_123456.png", ExportNaming.fileName(timestamp, zone, ExportFormat.PNG_TRANSPARENT))
+        assertEquals("画图_20261228_123456.jpg", ExportNaming.fileName(timestamp, zone, ExportFormat.JPG))
+    }
+
+    @Test
     fun constantsMatchGalleryContract() {
         assertEquals("Pictures/画图", ExportNaming.RELATIVE_DIR)
         assertEquals("画图", ExportNaming.LEGACY_DIR_NAME)

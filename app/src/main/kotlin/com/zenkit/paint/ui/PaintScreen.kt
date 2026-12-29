@@ -51,6 +51,7 @@ import androidx.core.content.ContextCompat
 import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.ColorPalette
+import com.zenkit.paint.domain.ExportOptions
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.PermissionPolicy
@@ -86,7 +87,8 @@ fun PaintScreen(
     var showColorPicker by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showBackgroundMenu by remember { mutableStateOf(false) }
-    var pendingLegacySave by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var pendingLegacyOptions by remember { mutableStateOf<ExportOptions?>(null) }
 
     // 系统相册选择器（Photo Picker）：无需读取媒体权限，只拿到用户选中的那张图
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -96,13 +98,14 @@ fun PaintScreen(
         photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
-    // Android 8 / 8.1 写公共相册目录需要旧版存储权限
+    // Android 8 / 8.1 写公共相册目录需要旧版存储权限；授权后按用户刚选的导出规格继续保存
     val legacyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && pendingLegacySave) viewModel.saveToGallery()
-        pendingLegacySave = false
+        val pending = pendingLegacyOptions
+        pendingLegacyOptions = null
+        if (granted && pending != null) viewModel.saveToGallery(pending)
     }
 
-    val onSaveToGallery = {
+    val startSave = { options: ExportOptions ->
         val sdkInt = Build.VERSION.SDK_INT
         val granted = ContextCompat.checkSelfPermission(
             context,
@@ -110,9 +113,9 @@ fun PaintScreen(
         ) == PackageManager.PERMISSION_GRANTED
         val grants = if (granted) setOf(PermissionPolicy.WRITE_EXTERNAL_STORAGE) else emptySet()
         if (PermissionPolicy.canSaveToGallery(sdkInt, grants)) {
-            viewModel.saveToGallery()
+            viewModel.saveToGallery(options)
         } else {
-            pendingLegacySave = true
+            pendingLegacyOptions = options
             legacyPermissionLauncher.launch(PermissionPolicy.WRITE_EXTERNAL_STORAGE)
         }
     }
@@ -161,7 +164,7 @@ fun PaintScreen(
                                 icon = PaintIcons.Save,
                                 contentDescription = "保存到相册",
                                 enabled = !state.busy,
-                                onClick = onSaveToGallery,
+                                onClick = { showExportDialog = true },
                             )
                             PaintIconButton(
                                 icon = PaintIcons.Share,
@@ -415,6 +418,18 @@ fun PaintScreen(
                 viewModel.removeBackground()
             },
             onDismiss = { showBackgroundMenu = false },
+        )
+    }
+
+    if (showExportDialog) {
+        ExportDialog(
+            initialOptions = ExportOptions(),
+            paperStyle = paperStyle,
+            onConfirm = { options ->
+                showExportDialog = false
+                startSave(options)
+            },
+            onDismiss = { showExportDialog = false },
         )
     }
 }

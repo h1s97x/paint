@@ -9,6 +9,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.DrawingDocument
+import com.zenkit.paint.domain.ExportFormat
 import com.zenkit.paint.domain.ImageFit
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
@@ -27,9 +28,11 @@ object DrawingRenderer {
         document: DrawingDocument,
         background: Bitmap?,
         paperColorArgb: Int? = PaperStyle.WHITE.argb,
+        outputWidth: Int = CanvasSpec.WIDTH,
+        outputHeight: Int = CanvasSpec.HEIGHT,
     ): Bitmap {
-        val width = CanvasSpec.WIDTH
-        val height = CanvasSpec.HEIGHT
+        val width = outputWidth.coerceAtLeast(1)
+        val height = outputHeight.coerceAtLeast(1)
         val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
         if (paperColorArgb != null) {
@@ -55,8 +58,17 @@ object DrawingRenderer {
                     style = Paint.Style.FILL
                 }
                 val clearXfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-                document.strokes.forEach { stroke ->
-                    drawStroke(layerCanvas, stroke, strokePaint, dotPaint, clearXfermode)
+                // 笔画坐标与宽度都以逻辑画布 1080×1440 为单位，按输出尺寸整体缩放
+                val scaleX = width.toFloat() / CanvasSpec.WIDTH
+                val scaleY = height.toFloat() / CanvasSpec.HEIGHT
+                layerCanvas.save()
+                try {
+                    layerCanvas.scale(scaleX, scaleY)
+                    document.strokes.forEach { stroke ->
+                        drawStroke(layerCanvas, stroke, strokePaint, dotPaint, clearXfermode)
+                    }
+                } finally {
+                    layerCanvas.restore()
                 }
                 canvas.drawBitmap(layer, 0f, 0f, null)
             } finally {
@@ -66,10 +78,23 @@ object DrawingRenderer {
         return result
     }
 
-    fun encodePng(bitmap: Bitmap): ByteArray {
+    fun encodePng(bitmap: Bitmap): ByteArray = encodeBitmap(bitmap, Bitmap.CompressFormat.PNG, 100, "PNG 编码失败")
+
+    fun encodeJpg(bitmap: Bitmap, quality: Int = 92): ByteArray =
+        encodeBitmap(bitmap, Bitmap.CompressFormat.JPEG, quality.coerceIn(0, 100), "JPG 编码失败")
+
+    fun encode(bitmap: Bitmap, format: ExportFormat): ByteArray =
+        if (format == ExportFormat.JPG) encodeJpg(bitmap) else encodePng(bitmap)
+
+    private fun encodeBitmap(
+        bitmap: Bitmap,
+        compressFormat: Bitmap.CompressFormat,
+        quality: Int,
+        errorMessage: String,
+    ): ByteArray {
         val out = ByteArrayOutputStream()
-        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-            throw IOException("PNG 编码失败")
+        if (!bitmap.compress(compressFormat, quality, out)) {
+            throw IOException(errorMessage)
         }
         return out.toByteArray()
     }

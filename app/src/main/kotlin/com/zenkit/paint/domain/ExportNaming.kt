@@ -16,9 +16,13 @@ object ExportNaming {
 
     private val stampFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
 
-    fun fileName(timestampMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    fun fileName(
+        timestampMs: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        format: ExportFormat = ExportFormat.PNG,
+    ): String {
         val stamp = stampFormatter.format(Instant.ofEpochMilli(timestampMs).atZone(zone))
-        return "${PREFIX}_$stamp.$EXTENSION"
+        return "${PREFIX}_$stamp.${format.extension}"
     }
 
     /** 在目标目录重名时依次追加 _1、_2 …（供旧系统按文件落盘时使用）。 */

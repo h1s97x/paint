@@ -13,6 +13,7 @@ import com.zenkit.paint.data.DrawingRenderer
 import com.zenkit.paint.data.PaintingExporter
 import com.zenkit.paint.data.PaintSettingsStore
 import com.zenkit.paint.domain.ExportNaming
+import com.zenkit.paint.domain.ExportOptions
 import com.zenkit.paint.domain.PaintSession
 import com.zenkit.paint.domain.PaintSettings
 import com.zenkit.paint.domain.PaintTool
@@ -173,9 +174,9 @@ class PaintViewModel(
         }
     }
 
-    fun saveToGallery() = export(share = false)
+    fun saveToGallery(options: ExportOptions = ExportOptions()) = export(share = false, options = options)
 
-    fun share() = export(share = true)
+    fun share() = export(share = true, options = ExportOptions())
 
     fun consumeMessage() {
         _state.update { it.copy(message = null) }
@@ -185,22 +186,27 @@ class PaintViewModel(
         _state.update { it.copy(shareRequest = null) }
     }
 
-    private fun export(share: Boolean) {
+    private fun export(share: Boolean, options: ExportOptions = ExportOptions()) {
         if (!draftLoaded || _state.value.busy) return
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             // 在后台线程取快照并渲染，避免导出期间新笔画改变本次导出的文档
             val document = session.document
             val background = document.backgroundId?.let { backgroundBitmaps[it] }
+            val paperColor = options.paperColorFor(settingsStore.settings.value.paperStyle)
+            val width = options.clampedWidth
+            val height = options.height
             val encoded = runCatching {
                 withContext(Dispatchers.Default) {
                     val bitmap = DrawingRenderer.render(
                         document = document,
                         background = background,
-                        paperColorArgb = settingsStore.settings.value.paperStyle.argb,
+                        paperColorArgb = paperColor,
+                        outputWidth = width,
+                        outputHeight = height,
                     )
                     try {
-                        DrawingRenderer.encodePng(bitmap)
+                        DrawingRenderer.encode(bitmap, options.format)
                     } finally {
                         bitmap.recycle()
                     }
@@ -209,7 +215,7 @@ class PaintViewModel(
             encoded.fold(
                 onSuccess = { bytes ->
                     val now = System.currentTimeMillis()
-                    val fileName = ExportNaming.fileName(now)
+                    val fileName = ExportNaming.fileName(now, format = options.format)
                     if (share) {
                         val shared = runCatching {
                             withContext(Dispatchers.IO) { exporter.writeShareFile(bytes, fileName) }
@@ -219,7 +225,7 @@ class PaintViewModel(
                                 _state.update {
                                     it.copy(
                                         busy = false,
-                                        shareRequest = ShareRequest(uri.toString(), ExportNaming.MIME),
+                                        shareRequest = ShareRequest(uri.toString(), options.format.mimeType),
                                     )
                                 }
                             },
@@ -229,7 +235,9 @@ class PaintViewModel(
                         )
                     } else {
                         val saved = runCatching {
-                            withContext(Dispatchers.IO) { exporter.saveToGallery(bytes, fileName, now) }
+                            withContext(Dispatchers.IO) {
+                                exporter.saveToGallery(bytes, fileName, now, options.format.mimeType)
+                            }
                         }
                         saved.fold(
                             onSuccess = { result ->

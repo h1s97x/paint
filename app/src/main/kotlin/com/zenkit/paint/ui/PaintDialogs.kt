@@ -4,6 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -39,6 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zenkit.paint.domain.ColorMath
 import com.zenkit.paint.domain.ColorPalette
+import com.zenkit.paint.domain.ExportFormat
+import com.zenkit.paint.domain.ExportOptions
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.ThemeMode
 import com.zenkit.paint.ui.components.PaintDialogAction
@@ -458,6 +463,193 @@ fun ThemeDialog(
                 text = "关闭",
                 onClick = onDismiss,
                 style = PaintDialogActionStyle.Primary,
+            )
+        },
+    )
+}
+
+/** 导出设置：选择格式（PNG / 透明 PNG / JPG）与 3:4 输出尺寸，并说明纸面合成规则。 */
+@Composable
+fun ExportDialog(
+    initialOptions: ExportOptions,
+    paperStyle: PaperStyle,
+    onConfirm: (ExportOptions) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    var format by remember { mutableStateOf(initialOptions.format) }
+    var width by remember { mutableStateOf(initialOptions.clampedWidth) }
+    val paperLabel = when (paperStyle) {
+        PaperStyle.WHITE -> "白纸"
+        PaperStyle.CREAM -> "米黄纸"
+        PaperStyle.DARK -> "深色纸"
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = PaintShapes.Panel,
+        icon = {
+            DialogIconBadge(
+                icon = PaintIcons.Save,
+                tint = palette.onAccentSoft,
+                background = palette.accentSoft,
+            )
+        },
+        title = {
+            Text(text = "导出画作", style = MaterialTheme.typography.titleMedium, color = palette.text)
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "格式",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.height(4.dp))
+                ExportFormat.entries.forEach { option ->
+                    val title = when (option) {
+                        ExportFormat.PNG -> "PNG · 纸面底色"
+                        ExportFormat.PNG_TRANSPARENT -> "PNG · 透明底"
+                        ExportFormat.JPG -> "JPG · 纸面底色"
+                    }
+                    val subtitle = when (option) {
+                        ExportFormat.PNG -> "无损格式，保留当前纸面颜色"
+                        ExportFormat.PNG_TRANSPARENT -> "不绘制纸面，适合叠加到其他背景"
+                        ExportFormat.JPG -> "体积更小，适合照片类作品"
+                    }
+                    val selected = option == format
+                    val rowBackground by animateColorAsState(
+                        targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
+                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        label = "exportFormatRowBackground",
+                    )
+                    val rowBorder by animateColorAsState(
+                        targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
+                        animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                        label = "exportFormatRowBorder",
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .pressable(
+                                scaleDown = 0.97f,
+                                haptic = PaintHaptic.TICK,
+                                role = Role.RadioButton,
+                                shape = PaintShapes.Control,
+                                onClick = { format = option },
+                            )
+                            .semantics { this.selected = selected }
+                            .background(rowBackground)
+                            .border(1.5.dp, rowBorder, PaintShapes.Control)
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = palette.accent,
+                                unselectedColor = palette.muted,
+                            ),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Column {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                color = palette.text,
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.muted,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "尺寸（比例 3:4）",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExportOptions.PRESET_WIDTHS.forEach { preset ->
+                        val selected = preset == width
+                        val chipBackground by animateColorAsState(
+                            targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
+                            animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                            label = "exportSizeChipBackground",
+                        )
+                        val chipBorder by animateColorAsState(
+                            targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
+                            animationSpec = tween(PaintMotion.Medium, easing = PaintMotion.Standard),
+                            label = "exportSizeChipBorder",
+                        )
+                        Column(
+                            modifier = Modifier
+                                .pressable(
+                                    scaleDown = 0.95f,
+                                    haptic = PaintHaptic.TICK,
+                                    role = Role.RadioButton,
+                                    shape = PaintShapes.Control,
+                                    onClick = { width = preset },
+                                )
+                                .semantics { this.selected = selected }
+                                .background(chipBackground)
+                                .border(1.5.dp, chipBorder, PaintShapes.Control)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "$preset × ${ExportOptions(width = preset).height}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+                                color = if (selected) palette.onAccentSoft else palette.text,
+                            )
+                            if (preset == ExportOptions.DEFAULT_WIDTH) {
+                                Text(
+                                    text = "默认",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                val note = when (format) {
+                    ExportFormat.PNG_TRANSPARENT -> "透明底不绘制纸面与自定义纸色，导出 PNG 体积可能较大。"
+                    ExportFormat.JPG -> "JPG 不支持透明，将按当前${paperLabel}纸面合成不透明图片。"
+                    ExportFormat.PNG -> "PNG 无损导出，将按当前${paperLabel}纸面合成。"
+                }
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
+            }
+        },
+        confirmButton = {
+            PaintDialogAction(
+                text = "导出",
+                onClick = { onConfirm(ExportOptions(format = format, width = width)) },
+                style = PaintDialogActionStyle.Primary,
+            )
+        },
+        dismissButton = {
+            PaintDialogAction(
+                text = "取消",
+                onClick = onDismiss,
+                style = PaintDialogActionStyle.Secondary,
             )
         },
     )

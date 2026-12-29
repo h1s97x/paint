@@ -29,11 +29,16 @@ class PaintingExporter(
     private val appContext = context.applicationContext
     private val resolver = appContext.contentResolver
 
-    fun saveToGallery(pngBytes: ByteArray, displayName: String, createdAtMs: Long): SavedPainting =
+    fun saveToGallery(
+        pngBytes: ByteArray,
+        displayName: String,
+        createdAtMs: Long,
+        mimeType: String = ExportNaming.MIME,
+    ): SavedPainting =
         if (sdkInt >= Build.VERSION_CODES.Q) {
-            saveScoped(pngBytes, displayName, createdAtMs)
+            saveScoped(pngBytes, displayName, createdAtMs, mimeType)
         } else {
-            saveLegacy(pngBytes, displayName, createdAtMs)
+            saveLegacy(pngBytes, displayName, createdAtMs, mimeType)
         }
 
     /** 写入应用缓存 share/ 目录并通过 FileProvider 生成可临时授权的 content:// Uri。 */
@@ -54,10 +59,15 @@ class PaintingExporter(
         }
     }
 
-    private fun saveScoped(pngBytes: ByteArray, displayName: String, createdAtMs: Long): SavedPainting {
+    private fun saveScoped(
+        pngBytes: ByteArray,
+        displayName: String,
+        createdAtMs: Long,
+        mimeType: String,
+    ): SavedPainting {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-            put(MediaStore.MediaColumns.MIME_TYPE, ExportNaming.MIME)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.RELATIVE_PATH, ExportNaming.RELATIVE_DIR)
             put(MediaStore.MediaColumns.DATE_TAKEN, createdAtMs)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -76,7 +86,12 @@ class PaintingExporter(
     }
 
     @Suppress("DEPRECATION")
-    private fun saveLegacy(pngBytes: ByteArray, displayName: String, createdAtMs: Long): SavedPainting {
+    private fun saveLegacy(
+        pngBytes: ByteArray,
+        displayName: String,
+        createdAtMs: Long,
+        mimeType: String,
+    ): SavedPainting {
         val dir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
             ExportNaming.LEGACY_DIR_NAME,
@@ -87,7 +102,7 @@ class PaintingExporter(
         FileOutputStream(file).use { it.write(pngBytes) }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, actualName)
-            put(MediaStore.MediaColumns.MIME_TYPE, ExportNaming.MIME)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.DATA, file.absolutePath)
             put(MediaStore.MediaColumns.DATE_TAKEN, createdAtMs)
         }
