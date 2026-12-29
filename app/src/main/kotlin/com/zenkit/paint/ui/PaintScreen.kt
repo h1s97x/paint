@@ -145,6 +145,7 @@ fun PaintScreen(
                 .statusBarsPadding(),
         ) {
             val wide = LayoutPolicy.isWide(maxWidth.value)
+            val panelWidth = LayoutPolicy.sidePanelWidth(maxWidth.value).dp
             val topBar: @Composable () -> Unit = {
                 RevealOnEnter(index = 0, modifier = Modifier.fillMaxWidth()) {
                     PaintTopBar(
@@ -210,7 +211,7 @@ fun PaintScreen(
                         RevealOnEnter(
                             index = 2,
                             modifier = Modifier
-                                .width(LayoutPolicy.sidePanelWidth(maxWidth.value).dp)
+                                .width(panelWidth)
                                 .fillMaxHeight()
                                 .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
                         ) {
