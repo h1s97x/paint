@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.CanvasRatio
 import com.zenkit.paint.domain.ColorPalette
+import com.zenkit.paint.domain.ExportFormat
+import com.zenkit.paint.domain.ExportOptions
+import com.zenkit.paint.domain.JpegQuality
 import com.zenkit.paint.domain.PaintSettings
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
@@ -50,6 +53,14 @@ class PaintSettingsStore(context: Context) {
 
     fun setCustomColors(colors: List<Int>) = update {
         it.copy(customColors = ColorPalette.sanitizeCustom(colors.map(ColorPalette::opaque)))
+    }
+
+    fun setLastExport(format: ExportFormat, width: Int, jpegQuality: JpegQuality) = update {
+        it.copy(
+            exportFormat = format,
+            exportWidth = ExportOptions.clampWidth(width),
+            exportJpegQuality = jpegQuality,
+        )
     }
 
     companion object {

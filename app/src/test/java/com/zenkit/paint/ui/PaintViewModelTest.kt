@@ -10,6 +10,9 @@ import com.zenkit.paint.data.SavedDraft
 import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.CanvasRatio
 import com.zenkit.paint.domain.DrawingDocument
+import com.zenkit.paint.domain.ExportFormat
+import com.zenkit.paint.domain.ExportOptions
+import com.zenkit.paint.domain.JpegQuality
 import com.zenkit.paint.domain.PaintSettings
 import com.zenkit.paint.domain.PaintSnapshot
 import com.zenkit.paint.domain.PaintTool
@@ -452,6 +455,21 @@ class PaintViewModelTest {
     }
 
     @Test
+    fun `init restores remembered export options`() {
+        settingsFlow.value = PaintSettings(
+            exportFormat = ExportFormat.JPG,
+            exportWidth = 1440,
+            exportJpegQuality = JpegQuality.HIGH,
+        )
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        val state = viewModel.state.value
+        assertEquals(ExportFormat.JPG, state.lastExportFormat)
+        assertEquals(1440, state.lastExportWidth)
+        assertEquals(JpegQuality.HIGH, state.lastExportJpegQuality)
+    }
+
+    @Test
     fun `selecting colors records deduplicated recent history and persists`() {
         val red = 0xFFE53935.toInt()
         val blue = 0xFF279CF0.toInt()
@@ -489,6 +507,36 @@ class PaintViewModelTest {
         viewModel.removeCustomColor(custom)
         assertTrue(viewModel.state.value.customColors.isEmpty())
         verify(settingsStore).setCustomColors(emptyList<Int>())
+    }
+
+    @Test
+    fun `saving to gallery remembers export selection and persists once`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        val chosen = ExportOptions(
+            format = ExportFormat.JPG,
+            width = 1440,
+            jpegQuality = JpegQuality.HIGH,
+        )
+
+        viewModel.saveToGallery(chosen)
+        awaitUntil("导出失败提示未出现") { !viewModel.state.value.busy && viewModel.state.value.message == "导出图片失败" }
+        val state = viewModel.state.value
+        assertEquals(ExportFormat.JPG, state.lastExportFormat)
+        assertEquals(1440, state.lastExportWidth)
+        assertEquals(JpegQuality.HIGH, state.lastExportJpegQuality)
+        verify(settingsStore).setLastExport(ExportFormat.JPG, 1440, JpegQuality.HIGH)
+
+        // 相同规格再次保存不重复写设置；分享保持 PNG 且不覆盖上次保存选择
+        viewModel.consumeMessage()
+        viewModel.saveToGallery(chosen)
+        awaitUntil("第二次导出失败提示未出现") { !viewModel.state.value.busy && viewModel.state.value.message == "导出图片失败" }
+        viewModel.consumeMessage()
+        viewModel.share()
+        awaitUntil("分享失败提示未出现") { !viewModel.state.value.busy && viewModel.state.value.message == "导出图片失败" }
+        assertEquals(ExportFormat.JPG, viewModel.state.value.lastExportFormat)
+        verify(settingsStore, times(1)).setLastExport(ExportFormat.JPG, 1440, JpegQuality.HIGH)
+        verify(settingsStore, never()).setLastExport(ExportFormat.PNG, ExportOptions.DEFAULT_WIDTH, JpegQuality.STANDARD)
     }
 
     @Test

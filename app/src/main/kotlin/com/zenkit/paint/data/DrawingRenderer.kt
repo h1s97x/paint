@@ -11,6 +11,7 @@ import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportFormat
 import com.zenkit.paint.domain.ImageFit
+import com.zenkit.paint.domain.JpegQuality
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.Stroke
@@ -80,11 +81,14 @@ object DrawingRenderer {
 
     fun encodePng(bitmap: Bitmap): ByteArray = encodeBitmap(bitmap, Bitmap.CompressFormat.PNG, 100, "PNG 编码失败")
 
-    fun encodeJpg(bitmap: Bitmap, quality: Int = 92): ByteArray =
+    fun encodeJpg(bitmap: Bitmap, quality: Int = JpegQuality.STANDARD.percent): ByteArray =
         encodeBitmap(bitmap, Bitmap.CompressFormat.JPEG, quality.coerceIn(0, 100), "JPG 编码失败")
 
-    fun encode(bitmap: Bitmap, format: ExportFormat): ByteArray =
-        if (format == ExportFormat.JPG) encodeJpg(bitmap) else encodePng(bitmap)
+    fun encode(
+        bitmap: Bitmap,
+        format: ExportFormat,
+        jpegQualityPercent: Int = JpegQuality.STANDARD.percent,
+    ): ByteArray = if (format == ExportFormat.JPG) encodeJpg(bitmap, jpegQualityPercent) else encodePng(bitmap)
 
     private fun encodeBitmap(
         bitmap: Bitmap,

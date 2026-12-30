@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import com.zenkit.paint.domain.BrushSizes
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.DrawingDocument
+import com.zenkit.paint.domain.ExportFormat
+import com.zenkit.paint.domain.ExportOptions
+import com.zenkit.paint.domain.JpegQuality
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.Stroke
 
@@ -31,4 +34,7 @@ data class PaintUiState(
     val shareRequest: ShareRequest? = null,
     val recentColors: List<Int> = emptyList(),
     val customColors: List<Int> = emptyList(),
+    val lastExportFormat: ExportFormat = ExportFormat.PNG,
+    val lastExportWidth: Int = ExportOptions.DEFAULT_WIDTH,
+    val lastExportJpegQuality: JpegQuality = JpegQuality.STANDARD,
 )

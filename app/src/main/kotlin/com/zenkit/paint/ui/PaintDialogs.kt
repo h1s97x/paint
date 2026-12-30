@@ -67,6 +67,7 @@ import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.ExportFormat
 import com.zenkit.paint.domain.ExportOptions
 import com.zenkit.paint.domain.HsvColor
+import com.zenkit.paint.domain.JpegQuality
 import com.zenkit.paint.domain.PaintA11y
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.ThemeMode
@@ -745,7 +746,7 @@ private fun RatioInputField(
     )
 }
 
-/** 导出设置：选择格式（PNG / 透明 PNG / JPG）与当前画布比例对应的输出尺寸，并说明纸面合成规则。 */
+/** 导出设置：选择格式（PNG / 透明 PNG / JPEG）、JPEG 质量档位与当前画布比例对应的输出尺寸，并说明纸面合成规则。 */
 @Composable
 fun ExportDialog(
     initialOptions: ExportOptions,
@@ -758,6 +759,8 @@ fun ExportDialog(
     var formatName by rememberSaveable { mutableStateOf(initialOptions.format.name) }
     val format = ExportFormat.fromName(formatName)
     var width by rememberSaveable { mutableStateOf(initialOptions.clampedWidth) }
+    var qualityName by rememberSaveable { mutableStateOf(initialOptions.jpegQuality.name) }
+    val jpegQuality = JpegQuality.fromName(qualityName)
     val paperLabel = when (paperStyle) {
         PaperStyle.WHITE -> "白纸"
         PaperStyle.CREAM -> "米黄纸"
@@ -778,7 +781,11 @@ fun ExportDialog(
             Text(text = "导出画作", style = MaterialTheme.typography.titleMedium, color = palette.text)
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Text(
                     text = "格式",
                     style = MaterialTheme.typography.labelMedium,
@@ -789,7 +796,7 @@ fun ExportDialog(
                     val title = when (option) {
                         ExportFormat.PNG -> "PNG · 纸面底色"
                         ExportFormat.PNG_TRANSPARENT -> "PNG · 透明底"
-                        ExportFormat.JPG -> "JPG · 纸面底色"
+                        ExportFormat.JPG -> "JPEG · 纸面底色"
                     }
                     val subtitle = when (option) {
                         ExportFormat.PNG -> "无损格式，保留当前纸面颜色"
@@ -904,10 +911,71 @@ fun ExportDialog(
                         }
                     }
                 }
+                if (format == ExportFormat.JPG) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "JPEG 质量",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.muted,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        JpegQuality.entries.forEach { option ->
+                            val selected = option == jpegQuality
+                            val chipBackground by animateColorAsState(
+                                targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
+                                animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
+                                label = "exportQualityChipBackground",
+                            )
+                            val chipBorder by animateColorAsState(
+                                targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
+                                animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
+                                label = "exportQualityChipBorder",
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .pressable(
+                                        scaleDown = 0.95f,
+                                        haptic = PaintHaptic.TICK,
+                                        role = Role.RadioButton,
+                                        shape = PaintShapes.Control,
+                                        onClick = { qualityName = option.name },
+                                    )
+                                    .semantics { this.selected = selected }
+                                    .background(chipBackground)
+                                    .border(1.5.dp, chipBorder, PaintShapes.Control)
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+                                    color = if (selected) palette.onAccentSoft else palette.text,
+                                )
+                                Text(
+                                    text = "${option.percent}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${jpegQuality.label}：${jpegQuality.hint}。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted,
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 val note = when (format) {
                     ExportFormat.PNG_TRANSPARENT -> "透明底不绘制纸面与自定义纸色，导出 PNG 体积可能较大。"
-                    ExportFormat.JPG -> "JPG 不支持透明，将按当前${paperLabel}纸面合成不透明图片。"
+                    ExportFormat.JPG -> "JPEG 不支持透明，将按当前${paperLabel}纸面合成不透明图片，并按所选质量档位压缩。"
                     ExportFormat.PNG -> "PNG 无损导出，将按当前${paperLabel}纸面合成。"
                 }
                 Text(
@@ -920,7 +988,16 @@ fun ExportDialog(
         confirmButton = {
             PaintDialogAction(
                 text = "导出",
-                onClick = { onConfirm(ExportOptions(format = format, width = width, canvasRatio = canvasRatio)) },
+                onClick = {
+                    onConfirm(
+                        ExportOptions(
+                            format = format,
+                            width = width,
+                            canvasRatio = canvasRatio,
+                            jpegQuality = jpegQuality,
+                        ),
+                    )
+                },
                 style = PaintDialogActionStyle.Primary,
             )
         },
@@ -1021,7 +1098,7 @@ fun HelpDialog(
         "工具与颜色" to "底部面板切换画笔 / 橡皮，点色块或「自定义」取色，「粗细」滑杆调节笔宽；最近使用的颜色会自动排在色板最前，取色弹窗可把当前颜色保存到自定义调色板，也可在已保存颜色旁点垃圾桶删除。",
         "底图与草稿" to "顶栏相册按钮可选取、更换或移除底图；笔画与底图会自动保存为草稿，下次打开自动恢复，清空画布会一并清除草稿。",
         "画布比例" to "顶栏外观与画布设置中可选 3:4 等预设或自定义宽高比（1:2 到 2:1）；已有画作会等比居中适配并保留缩放后的内容，切换比例可撤销。",
-        "撤销与保存" to "撤销 / 重做最多保留 200 步；保存时可选择 PNG 纸面底色、透明 PNG 或 JPG 以及输出尺寸，尺寸会跟随当前画布比例，分享以 PNG 发送当前画作。",
+        "撤销与保存" to "撤销 / 重做最多保留 200 步；保存时可选择 PNG 纸面底色、透明 PNG 或 JPEG（低 / 标准 / 高三档质量）以及输出尺寸，尺寸会跟随当前画布比例，并记住上次的格式、尺寸与质量；分享以 PNG 发送当前画作。",
         "外观与纸面" to "顶栏外观与画布设置可切换跟随系统 / 浅色 / 深色，并选择白纸、米黄纸或深色纸；纸面颜色会随作品预览与导出。",
     )
     AlertDialog(

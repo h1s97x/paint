@@ -59,6 +59,7 @@ import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportFormat
 import com.zenkit.paint.domain.ExportOptions
+import com.zenkit.paint.domain.JpegQuality
 import com.zenkit.paint.domain.LayoutPolicy
 import com.zenkit.paint.domain.PaintA11y
 import com.zenkit.paint.domain.PaintTool
@@ -103,6 +104,7 @@ fun PaintScreen(
     var showExportDialog by rememberSaveable { mutableStateOf(false) }
     var pendingLegacyFormatName by rememberSaveable { mutableStateOf("") }
     var pendingLegacyWidth by rememberSaveable { mutableStateOf(0) }
+    var pendingLegacyQualityName by rememberSaveable { mutableStateOf("") }
     var showHelp by rememberSaveable(helpSeen) { mutableStateOf(!helpSeen) }
     val dismissHelp = {
         showHelp = false
@@ -121,10 +123,18 @@ fun PaintScreen(
     val legacyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val pendingFormat = pendingLegacyFormatName
         val pendingWidth = pendingLegacyWidth
+        val pendingQuality = pendingLegacyQualityName
         pendingLegacyFormatName = ""
         pendingLegacyWidth = 0
+        pendingLegacyQualityName = ""
         if (granted && pendingFormat.isNotEmpty() && pendingWidth > 0) {
-            viewModel.saveToGallery(ExportOptions(ExportFormat.fromName(pendingFormat), pendingWidth))
+            viewModel.saveToGallery(
+                ExportOptions(
+                    format = ExportFormat.fromName(pendingFormat),
+                    width = pendingWidth,
+                    jpegQuality = JpegQuality.fromName(pendingQuality),
+                ),
+            )
         }
     }
 
@@ -140,6 +150,7 @@ fun PaintScreen(
         } else {
             pendingLegacyFormatName = options.format.name
             pendingLegacyWidth = options.clampedWidth
+            pendingLegacyQualityName = options.jpegQuality.name
             legacyPermissionLauncher.launch(PermissionPolicy.WRITE_EXTERNAL_STORAGE)
         }
     }
@@ -310,7 +321,12 @@ fun PaintScreen(
 
     if (showExportDialog) {
         ExportDialog(
-            initialOptions = ExportOptions(canvasRatio = state.document.canvasRatio),
+            initialOptions = ExportOptions(
+                format = state.lastExportFormat,
+                width = state.lastExportWidth,
+                canvasRatio = state.document.canvasRatio,
+                jpegQuality = state.lastExportJpegQuality,
+            ),
             paperStyle = paperStyle,
             canvasRatio = state.document.canvasRatio,
             onConfirm = { options ->

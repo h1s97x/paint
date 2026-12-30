@@ -15,8 +15,10 @@ import com.zenkit.paint.data.PaintingExporter
 import com.zenkit.paint.domain.CanvasRatio
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.DrawingDocument
+import com.zenkit.paint.domain.ExportFormat
 import com.zenkit.paint.domain.ExportNaming
 import com.zenkit.paint.domain.ExportOptions
+import com.zenkit.paint.domain.JpegQuality
 import com.zenkit.paint.domain.PaintSession
 import com.zenkit.paint.domain.PaintSettings
 import com.zenkit.paint.domain.PaintSnapshot
@@ -64,12 +66,18 @@ class PaintViewModel(
 
     private var recentColors: List<Int> = emptyList()
     private var customColors: List<Int> = emptyList()
+    private var lastExportFormat: ExportFormat = ExportFormat.PNG
+    private var lastExportWidth: Int = ExportOptions.DEFAULT_WIDTH
+    private var lastExportJpegQuality: JpegQuality = JpegQuality.STANDARD
 
     init {
         // 恢复上次使用的画笔工具、颜色与粗细（草稿只保存笔画，画笔参数属于个人偏好）
         val saved = settingsStore.settings.value
         recentColors = ColorPalette.sanitizeRecent(saved.recentColors)
         customColors = ColorPalette.sanitizeCustom(saved.customColors)
+        lastExportFormat = saved.exportFormat
+        lastExportWidth = ExportOptions.clampWidth(saved.exportWidth)
+        lastExportJpegQuality = saved.exportJpegQuality
         session.setCanvasRatio(saved.canvasRatio)
         session.selectTool(saved.tool)
         session.selectColor(saved.brushColorArgb)
@@ -222,9 +230,25 @@ class PaintViewModel(
         }
     }
 
-    fun saveToGallery(options: ExportOptions = ExportOptions()) = export(share = false, options = options)
+    fun saveToGallery(options: ExportOptions = ExportOptions()) {
+        if (!draftLoaded || _state.value.busy) return
+        rememberExportOptions(options)
+        export(share = false, options = options)
+    }
 
     fun share() = export(share = true, options = ExportOptions())
+
+    private fun rememberExportOptions(options: ExportOptions) {
+        val format = options.format
+        val width = options.clampedWidth
+        val quality = options.jpegQuality
+        if (format == lastExportFormat && width == lastExportWidth && quality == lastExportJpegQuality) return
+        lastExportFormat = format
+        lastExportWidth = width
+        lastExportJpegQuality = quality
+        settingsStore.setLastExport(format, width, quality)
+        publish()
+    }
 
     fun consumeMessage() {
         _state.update { it.copy(message = null) }
@@ -256,7 +280,7 @@ class PaintViewModel(
                         outputHeight = height,
                     )
                     try {
-                        DrawingRenderer.encode(bitmap, options.format)
+                        DrawingRenderer.encode(bitmap, resolved.format, resolved.jpegQualityPercent)
                     } finally {
                         bitmap.recycle()
                     }
@@ -402,6 +426,9 @@ class PaintViewModel(
                 backgroundBitmap = session.document.backgroundId?.let { backgroundBitmaps[it] },
                 recentColors = recentColors,
                 customColors = customColors,
+                lastExportFormat = lastExportFormat,
+                lastExportWidth = lastExportWidth,
+                lastExportJpegQuality = lastExportJpegQuality,
             )
         }
     }

@@ -2,6 +2,22 @@ package com.zenkit.paint.domain
 
 import kotlin.math.roundToInt
 
+/** JPEG 压缩质量档位：仅导出 JPEG 时生效，PNG 始终无损编码。 */
+enum class JpegQuality(
+    val percent: Int,
+    val label: String,
+    val hint: String,
+) {
+    LOW(70, "低", "体积更小，适合快速分享"),
+    STANDARD(85, "标准", "画质与体积均衡"),
+    HIGH(95, "高", "画质优先，文件更大"),
+    ;
+
+    companion object {
+        fun fromName(name: String?): JpegQuality = entries.firstOrNull { it.name == name } ?: STANDARD
+    }
+}
+
 /** 导出图片格式：白底 / 纸面底色 PNG、透明底 PNG、JPEG（JPEG 始终合成不透明纸面）。 */
 enum class ExportFormat(
     val extension: String,
@@ -26,8 +42,12 @@ data class ExportOptions(
     val format: ExportFormat = ExportFormat.PNG,
     val width: Int = DEFAULT_WIDTH,
     val canvasRatio: CanvasRatio = CanvasRatio.DEFAULT,
+    val jpegQuality: JpegQuality = JpegQuality.STANDARD,
 ) {
     val clampedWidth: Int get() = clampWidth(width)
+
+    /** 实际传给 JPEG 编码器的质量百分比（0–100），PNG 导出忽略该值。 */
+    val jpegQualityPercent: Int get() = jpegQuality.percent
 
     val height: Int
         get() = (clampedWidth.toDouble() * canvasRatio.height / canvasRatio.width).roundToInt().coerceAtLeast(1)

@@ -75,6 +75,37 @@ class ExportOptionsTest {
     }
 
     @Test
+    fun jpegQualityTiersIncreaseAndFallBackToStandard() {
+        assertEquals(JpegQuality.STANDARD, ExportOptions().jpegQuality)
+        assertEquals(JpegQuality.STANDARD, JpegQuality.fromName(null))
+        assertEquals(JpegQuality.STANDARD, JpegQuality.fromName("high"))
+        assertEquals(JpegQuality.LOW, JpegQuality.fromName("LOW"))
+        assertEquals(JpegQuality.HIGH, JpegQuality.fromName("HIGH"))
+        assertTrue(JpegQuality.LOW.percent < JpegQuality.STANDARD.percent)
+        assertTrue(JpegQuality.STANDARD.percent < JpegQuality.HIGH.percent)
+        JpegQuality.entries.forEach { quality ->
+            assertTrue(quality.percent in 1..100)
+            assertTrue(quality.label.isNotBlank())
+            assertTrue(quality.hint.isNotBlank())
+        }
+    }
+
+    @Test
+    fun exportOptionsCarryJpegQualityAndWidth() {
+        val options = ExportOptions(
+            format = ExportFormat.JPG,
+            width = 1440,
+            canvasRatio = CanvasRatio.create(1, 1)!!,
+            jpegQuality = JpegQuality.HIGH,
+        )
+        assertEquals(ExportFormat.JPG, options.format)
+        assertEquals(1440, options.clampedWidth)
+        assertEquals(1440, options.height)
+        assertEquals(JpegQuality.HIGH.percent, options.jpegQualityPercent)
+        assertEquals(JpegQuality.LOW.percent, ExportOptions(jpegQuality = JpegQuality.LOW).jpegQualityPercent)
+    }
+
+    @Test
     fun customRatioHeightUsesClampedWidth() {
         val square = CanvasRatio.create(1, 1)!!
         val options = ExportOptions(width = 10, canvasRatio = square)

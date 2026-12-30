@@ -138,6 +138,16 @@ class SettingsCodecTest {
     }
 
     @Test
+    fun exportOptionsRoundTrip() {
+        val settings = PaintSettings(
+            exportFormat = ExportFormat.JPG,
+            exportWidth = 1440,
+            exportJpegQuality = JpegQuality.HIGH,
+        )
+        assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+    }
+
+    @Test
     fun malformedPaletteListsSkipInvalidAndDeduplicateColors() {
         val decoded = SettingsCodec.decode("recent=#111,xyz,#111111,#222222;custom=not-a-color,#ABCDEF,#abcdef")
         assertEquals(listOf(0xFF111111.toInt(), 0xFF222222.toInt()), decoded.recentColors)
@@ -156,5 +166,17 @@ class SettingsCodecTest {
         val decoded = SettingsCodec.decode(encoded)
         assertEquals(manyRecent.take(ColorPalette.MAX_RECENT), decoded.recentColors)
         assertEquals(manyCustom.take(ColorPalette.MAX_CUSTOM), decoded.customColors)
+    }
+
+    @Test
+    fun invalidExportOptionsFallBackSafely() {
+        val decoded = SettingsCodec.decode("exportFormat=WEBP;exportWidth=abc;exportJpeg=ULTRA")
+        assertEquals(ExportFormat.PNG, decoded.exportFormat)
+        assertEquals(ExportOptions.DEFAULT_WIDTH, decoded.exportWidth)
+        assertEquals(JpegQuality.STANDARD, decoded.exportJpegQuality)
+        assertEquals(ExportOptions.MAX_WIDTH, SettingsCodec.decode("exportWidth=99999").exportWidth)
+        assertEquals(ExportOptions.MIN_WIDTH, SettingsCodec.decode("exportWidth=1").exportWidth)
+        assertEquals(JpegQuality.LOW, SettingsCodec.decode("exportJpeg=LOW").exportJpegQuality)
+        assertEquals(ExportFormat.PNG_TRANSPARENT, SettingsCodec.decode("exportFormat=PNG_TRANSPARENT").exportFormat)
     }
 }

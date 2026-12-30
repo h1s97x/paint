@@ -12,7 +12,7 @@ enum class ThemeMode {
     }
 }
 
-/** 画图本地设置：外观模式、纸面风格、画笔工具 / 颜色 / 粗细、首次帮助标记、画布比例与调色板历史。 */
+/** 画图本地设置：外观模式、纸面风格、画笔工具 / 颜色 / 粗细、首次帮助标记、画布比例、调色板历史与上次导出选项。 */
 data class PaintSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val paperStyle: PaperStyle = PaperStyle.WHITE,
@@ -23,6 +23,9 @@ data class PaintSettings(
     val canvasRatio: CanvasRatio = CanvasRatio.DEFAULT,
     val recentColors: List<Int> = emptyList(),
     val customColors: List<Int> = emptyList(),
+    val exportFormat: ExportFormat = ExportFormat.PNG,
+    val exportWidth: Int = ExportOptions.DEFAULT_WIDTH,
+    val exportJpegQuality: JpegQuality = JpegQuality.STANDARD,
 )
 
 /**
@@ -40,6 +43,9 @@ object SettingsCodec {
         "ratio=${settings.canvasRatio.label}",
         "recent=${encodeColors(ColorPalette.sanitizeRecent(settings.recentColors))}",
         "custom=${encodeColors(ColorPalette.sanitizeCustom(settings.customColors))}",
+        "exportFormat=${settings.exportFormat.name}",
+        "exportWidth=${ExportOptions.clampWidth(settings.exportWidth)}",
+        "exportJpeg=${settings.exportJpegQuality.name}",
     ).joinToString(";")
 
     private fun encodeColors(colors: List<Int>): String = colors.joinToString(",") { ColorPalette.hex(it) }
@@ -75,6 +81,10 @@ object SettingsCodec {
             canvasRatio = CanvasRatio.parse(fields["ratio"]) ?: CanvasRatio.DEFAULT,
             recentColors = decodeColors(fields["recent"], ColorPalette.MAX_RECENT),
             customColors = decodeColors(fields["custom"], ColorPalette.MAX_CUSTOM),
+            exportFormat = ExportFormat.fromName(fields["exportFormat"]),
+            exportWidth = fields["exportWidth"]?.toIntOrNull()?.let(ExportOptions::clampWidth)
+                ?: ExportOptions.DEFAULT_WIDTH,
+            exportJpegQuality = JpegQuality.fromName(fields["exportJpeg"]),
         )
     }
 }
