@@ -36,6 +36,11 @@ The format is based on Keep a Changelog.
 - 调色板增强：`ColorPalette` 新增最近使用颜色与自定义保存颜色规则（统一不透明、去重、最近 / 自定义上限 8 与 12、删除与截断）；`PaintSettings` / `SettingsCodec` / `PaintSettingsStore` 持久化最近与自定义颜色并容错跳过畸形项；`PaintViewModel` 在选色时记录最近颜色、提供保存 / 删除自定义颜色并在 `PaintUiState` 发布；底部色板托盘新增「最近」与「已保存」分组，取色弹窗可保存当前颜色并可点垃圾桶删除已保存颜色，帮助与无障碍描述同步更新。
 - 导出选项增强：新增 `JpegQuality` 质量档位（低 70% / 标准 85% / 高 95%，默认标准）并加入 `ExportOptions`；`DrawingRenderer.encode` 按所选档位调用 JPEG 编码（PNG 保持无损）；`PaintSettings` / `SettingsCodec` / `PaintSettingsStore` 记住上次导出格式、尺寸与 JPEG 质量，`PaintViewModel` 在保存到相册时记录选择并在 `PaintUiState` 发布，`ExportDialog` 以记住的选项为初值并新增 JPEG 质量档位选择，Android 8/9 权限挂起规格补齐质量字段；分享仍固定 PNG 且不覆盖上次保存选择。
 - 单测补充：新增 `PaletteColorsTest` 6 项，并扩充 `SettingsCodecTest` 5 项、`ExportOptionsTest` 2 项、`PaintViewModelTest` 5 项，覆盖最近颜色去重 / 置顶 / 上限、自定义颜色添加 / 去重 / 删除 / 截断、调色板与导出设置编解码容错、JPEG 质量档位与导出规格、选色记录与自定义颜色持久化、保存记住导出选择且分享不覆盖；累计 JVM 单测 17 个测试类共 170 项全部通过，`:app:ktlintCheck` 0 告警。
+- 画布手势：新增 `CanvasTransform`（倍数限制在 1–8、偏移夹取使画布始终盖住视图、以焦点为中心的缩放、视图坐标 → 逻辑坐标映射，非有限输入回退安全值）；`DrawingCanvas` 在第二根手指按下时取消正在绘制的一笔并转入双指缩放 / 平移，手势期间不落笔、全部手指抬起后恢复单指绘制，单指绘制行为不变；`PaintScreen` 保存视图变换并在缩放 / 平移后显示「复位视图」按钮，切换画布比例自动复位，视图变换不进入文档与草稿。
+- 速度变宽笔迹：新增 `StrokeDynamics` 与 `StrokeSpeedTracker`，按触摸事件时间戳估算运笔速度（慢笔最粗 1.3 倍、快笔最细 0.5 倍）并做指数平滑，缺时间戳或时间未前进时保持当前宽度；`Stroke` 新增可选逐点宽度 `widths`（缺省等宽，兼容旧笔画与旧草稿），`PaintSession.startStroke` / `extendStroke` 接受时间戳，`DrawingCanvas` 与 `DrawingRenderer` 对变宽笔画逐段绘制圆头线段，`CanvasSpec.remap` 按比例重采样逐点宽度，画笔与橡皮同样生效；草稿升级 `paint-draft-v4`，为变宽笔画追加宽度块并兼容读取 v3 / v2 / v1，畸形宽度块按损坏处理。
+- 撤销历史分块存储：新增 `ChunkedStrokes`（每块 32 笔的不可变分块列表，追加时共享已满的块、只复制尾块），`PaintSession.finishStroke` 与 `CanvasSpec.remap` 提交分块笔画列表；撤销 / 重做步数上限、快照与草稿语义、列表内容 / 相等性 / 哈希保持不变。
+- 无障碍画布摘要朗读画布比例：`PaintA11y` 新增 `ratioLabel`，`canvasSummary` 增加 `canvasRatio` 参数并在纸面之后朗读「画布比例 W:H」，`PaintScreen` 传入当前文档的画布比例。
+- 单测补充：新增 `CanvasTransformTest` 9 项、`StrokeDynamicsTest` 8 项、`StrokeVelocityWidthTest` 9 项、`ChunkedStrokesTest` 8 项、`SessionHistoryStorageTest` 5 项，并扩充 `DraftCodecTest` 1 项、`DraftSnapshotTest` 5 项、`PaintA11yTest` 1 项，覆盖手势倍数与边界、速度系数与平滑、逐点宽度往返与旧格式兼容、分块追加与共享、历史上限与撤销重做行为；累计 JVM 单测 22 个测试类共 216 项全部通过，`:app:ktlintCheck` 0 告警。
 
 ### Fixed
 
