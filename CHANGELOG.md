@@ -6,6 +6,10 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-31
+
+版本号由 `0.0.2` 步进到 `0.0.3`（`VERSION_NAME=0.0.3`，`VERSION_CODE=3`），包名 / `applicationId` 未改动；本节汇总 `0.0.2` 之后的改动。
+
 ### Added
 
 - 已保存颜色支持在底部色板托盘中长按删除：`Modifier.pressable` 增加 `onLongClick`（改用 `combinedClickable`，长按播放确认档触感并可带读屏长按提示），`ColorSwatch` 增加可选长按回调与提示；「已保存」色块长按即从自定义调色板移除（与取色弹窗内垃圾桶等效），帮助文案同步说明。
