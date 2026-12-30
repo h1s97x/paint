@@ -6,6 +6,11 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- 已保存颜色支持在底部色板托盘中长按删除：`Modifier.pressable` 增加 `onLongClick`（改用 `combinedClickable`，长按播放确认档触感并可带读屏长按提示），`ColorSwatch` 增加可选长按回调与提示；「已保存」色块长按即从自定义调色板移除（与取色弹窗内垃圾桶等效），帮助文案同步说明。
+- 笔画几何统一抽取：新增纯 Kotlin `StrokeGeometry`（单点圆点半径、速度变宽逐段线宽、等宽中点二次贝塞尔路径指令），`DrawingCanvas` 与 `DrawingRenderer` 共用同一套几何；新增 `StrokeGeometryTest` 9 项单测，累计 JVM 单测 23 个测试类 225 项。
+
 ## [0.0.2] - 2026-12-31
 
 版本号由 `0.0.1` 步进到 `0.0.2`（`VERSION_NAME=0.0.2`，`VERSION_CODE=2`），包名 / `applicationId` 未改动；本节汇总 `0.0.1` 之后的全部改动。
