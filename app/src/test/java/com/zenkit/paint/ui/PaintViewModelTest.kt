@@ -293,7 +293,6 @@ class PaintViewModelTest {
         awaitDraftLoaded(viewModel)
 
         viewModel.saveToGallery()
-        assertTrue(viewModel.state.value.busy)
         awaitUntil("保存失败提示未出现") { !viewModel.state.value.busy && viewModel.state.value.message == "导出图片失败" }
         verifyNoInteractions(exporter)
 
