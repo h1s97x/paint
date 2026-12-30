@@ -93,7 +93,8 @@ class PaintSession(
         val stroke = activeStroke ?: return
         clearActiveStroke()
         if (stroke.points.isEmpty()) return
-        commit(document.copy(strokes = document.strokes + stroke))
+        // 追加一笔只在分块列表尾部复制一个块，历史快照共享其余已满的块
+        commit(document.copy(strokes = ChunkedStrokes.of(document.strokes).append(stroke)))
     }
 
     fun cancelStroke() {
