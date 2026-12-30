@@ -205,6 +205,7 @@ fun PaintScreen(
                     wide = isWide,
                     onSelectTool = viewModel::selectTool,
                     onSelectColor = viewModel::selectColor,
+                    onRemoveCustomColor = viewModel::removeCustomColor,
                     onOpenColorPicker = { showColorPicker = true },
                     onSelectBrushWidth = viewModel::selectBrushWidth,
                     onUndo = viewModel::undo,
@@ -525,6 +526,7 @@ private fun PaintToolPanel(
     wide: Boolean,
     onSelectTool: (PaintTool) -> Unit,
     onSelectColor: (Int) -> Unit,
+    onRemoveCustomColor: (Int) -> Unit,
     onOpenColorPicker: () -> Unit,
     onSelectBrushWidth: (Float) -> Unit,
     onUndo: () -> Unit,
@@ -652,7 +654,9 @@ private fun PaintToolPanel(
                                 onSelectColor(argb)
                                 if (state.tool != PaintTool.PEN) onSelectTool(PaintTool.PEN)
                             },
-                            description = "已保存自定义颜色 ${PaintA11y.colorName(argb)}",
+                            description = "已保存自定义颜色 ${PaintA11y.colorName(argb)}，长按删除",
+                            onLongClick = { onRemoveCustomColor(argb) },
+                            longClickLabel = "从已保存颜色中删除",
                         )
                     }
                 }

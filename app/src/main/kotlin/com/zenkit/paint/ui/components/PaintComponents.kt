@@ -12,10 +12,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -102,7 +104,9 @@ fun rememberPaintHaptics(): PaintHapticFeedback {
 /**
  * 通用按压交互：按下按 [scaleDown] 收紧、松手弹簧回弹，同时播放涟漪与触感。
  * 传入 [shape] 时内部先裁切再挂点击，保证涟漪被圆角裁切；缩放作用于整个节点（含底色）。
+ * 传入 [onLongClick] 时改用 combinedClickable 同时支持长按（长按触发确认档触感，可选读屏提示 [longClickLabel]）。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.pressable(
     enabled: Boolean = true,
@@ -111,6 +115,8 @@ fun Modifier.pressable(
     role: Role? = Role.Button,
     shape: Shape? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
     onClick: () -> Unit,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
@@ -125,6 +131,23 @@ fun Modifier.pressable(
         scaleY = scale
     }
     if (shape != null) modifier = modifier.clip(shape)
+    if (onLongClick != null) {
+        return modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            enabled = enabled,
+            role = role,
+            onLongClickLabel = longClickLabel,
+            onLongClick = {
+                haptics.perform(PaintHaptic.CONFIRM)
+                onLongClick()
+            },
+            onClick = {
+                if (haptic != null) haptics.perform(haptic)
+                onClick()
+            },
+        )
+    }
     return modifier.clickable(
         interactionSource = interactionSource,
         indication = LocalIndication.current,
@@ -248,13 +271,15 @@ fun ToolSegmentButton(
     }
 }
 
-/** 预设色块：按下缩小回弹；选中时外圈强调色圆环弹出渐显，色块轻微放大并显示对勾。 */
+/** 预设色块：按下缩小回弹；选中时外圈强调色圆环弹出渐显，色块轻微放大并显示对勾。可选支持长按（如托盘内删除已保存颜色）。 */
 @Composable
 fun ColorSwatch(
     argb: Int,
     selected: Boolean,
     onClick: () -> Unit,
     description: String = "预设颜色 ${PaintA11y.colorName(argb)}",
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
 ) {
     val palette = LocalPaintPalette.current
     val selection by animateFloatAsState(
@@ -274,6 +299,8 @@ fun ColorSwatch(
                 haptic = PaintHaptic.TICK,
                 role = Role.Button,
                 shape = CircleShape,
+                onLongClick = onLongClick,
+                longClickLabel = longClickLabel,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
