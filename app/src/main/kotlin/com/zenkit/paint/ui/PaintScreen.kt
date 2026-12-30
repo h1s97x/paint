@@ -466,6 +466,7 @@ private fun PaintCanvasArea(
                     tool = tool,
                     colorArgb = colorArgb,
                     brushWidth = brushWidth,
+                    canvasRatio = document.canvasRatio,
                 ),
                 transform = transform,
                 onTransform = { zoom, focus, pan, viewWidth, viewHeight ->

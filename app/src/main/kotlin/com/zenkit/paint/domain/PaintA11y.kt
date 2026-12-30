@@ -41,6 +41,8 @@ object PaintA11y {
 
     fun brushWidthLabel(width: Float): String = "笔宽 ${BrushSizes.clamp(width).roundToInt()} 像素"
 
+    fun ratioLabel(ratio: CanvasRatio): String = "画布比例 ${ratio.label}"
+
     fun canvasSummary(
         strokeCount: Int,
         hasBackground: Boolean,
@@ -48,10 +50,25 @@ object PaintA11y {
         tool: PaintTool,
         colorArgb: Int,
         brushWidth: Float,
+        canvasRatio: CanvasRatio = CanvasRatio.DEFAULT,
     ): String {
         val safeCount = strokeCount.coerceAtLeast(0)
         val content = if (safeCount == 0) "空白" else "已有 $safeCount 笔"
         val background = if (hasBackground) "，有底图" else ""
-        return "画图画布，${paperName(paperStyle)}，$content$background，当前${toolName(tool)}，颜色${colorName(colorArgb)}，${brushWidthLabel(brushWidth)}"
+        return buildString {
+            append("画图画布，")
+            append(paperName(paperStyle))
+            append('，')
+            append(ratioLabel(canvasRatio))
+            append('，')
+            append(content)
+            append(background)
+            append("，当前")
+            append(toolName(tool))
+            append("，颜色")
+            append(colorName(colorArgb))
+            append('，')
+            append(brushWidthLabel(brushWidth))
+        }
     }
 }

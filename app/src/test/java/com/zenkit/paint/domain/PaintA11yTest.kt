@@ -42,7 +42,7 @@ class PaintA11yTest {
             colorArgb = ColorPalette.DEFAULT,
             brushWidth = BrushSizes.DEFAULT,
         )
-        assertEquals("画图画布，白纸，空白，当前画笔，颜色墨黑（#1D1D1D），笔宽 10 像素", summary)
+        assertEquals("画图画布，白纸，画布比例 3:4，空白，当前画笔，颜色墨黑（#1D1D1D），笔宽 10 像素", summary)
     }
 
     @Test
@@ -55,7 +55,10 @@ class PaintA11yTest {
             colorArgb = 0xFFE53935.toInt(),
             brushWidth = 24f,
         )
-        assertEquals("画图画布，深色纸，已有 3 笔，有底图，当前橡皮，颜色朱红（#E53935），笔宽 24 像素", summary)
+        assertEquals(
+            "画图画布，深色纸，画布比例 3:4，已有 3 笔，有底图，当前橡皮，颜色朱红（#E53935），笔宽 24 像素",
+            summary,
+        )
         assertTrue(summary.contains("有底图"))
         val negative = PaintA11y.canvasSummary(
             strokeCount = -2,
@@ -67,5 +70,23 @@ class PaintA11yTest {
         )
         assertTrue(negative.contains("空白"))
         assertTrue(!negative.contains("底图"))
+    }
+
+    @Test
+    fun canvasSummaryReadsCurrentCanvasRatio() {
+        assertEquals("画布比例 16:9", PaintA11y.ratioLabel(CanvasRatio.create(16, 9)!!))
+        assertEquals("画布比例 1:1", PaintA11y.ratioLabel(CanvasRatio.create(8, 8)!!))
+
+        val summary = PaintA11y.canvasSummary(
+            strokeCount = 1,
+            hasBackground = false,
+            paperStyle = PaperStyle.CREAM,
+            tool = PaintTool.PEN,
+            colorArgb = ColorPalette.DEFAULT,
+            brushWidth = BrushSizes.DEFAULT,
+            canvasRatio = CanvasRatio.create(9, 16)!!,
+        )
+        assertTrue(summary.contains("画布比例 9:16"))
+        assertTrue(summary.contains("米黄纸"))
     }
 }
