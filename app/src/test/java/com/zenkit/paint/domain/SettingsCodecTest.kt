@@ -145,6 +145,12 @@ class SettingsCodecTest {
             exportJpegQuality = JpegQuality.HIGH,
         )
         assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+        val webp = PaintSettings(
+            exportFormat = ExportFormat.WEBP,
+            exportWidth = 720,
+            exportJpegQuality = JpegQuality.LOW,
+        )
+        assertEquals(webp, SettingsCodec.decode(SettingsCodec.encode(webp)))
     }
 
     @Test
@@ -170,7 +176,7 @@ class SettingsCodecTest {
 
     @Test
     fun invalidExportOptionsFallBackSafely() {
-        val decoded = SettingsCodec.decode("exportFormat=WEBP;exportWidth=abc;exportJpeg=ULTRA")
+        val decoded = SettingsCodec.decode("exportFormat=GIF;exportWidth=abc;exportJpeg=ULTRA")
         assertEquals(ExportFormat.PNG, decoded.exportFormat)
         assertEquals(ExportOptions.DEFAULT_WIDTH, decoded.exportWidth)
         assertEquals(JpegQuality.STANDARD, decoded.exportJpegQuality)
@@ -178,5 +184,6 @@ class SettingsCodecTest {
         assertEquals(ExportOptions.MIN_WIDTH, SettingsCodec.decode("exportWidth=1").exportWidth)
         assertEquals(JpegQuality.LOW, SettingsCodec.decode("exportJpeg=LOW").exportJpegQuality)
         assertEquals(ExportFormat.PNG_TRANSPARENT, SettingsCodec.decode("exportFormat=PNG_TRANSPARENT").exportFormat)
+        assertEquals(ExportFormat.WEBP, SettingsCodec.decode("exportFormat=WEBP").exportFormat)
     }
 }

@@ -19,6 +19,7 @@ class ExportNamingTest {
     fun fileNameUsesFormatExtension() {
         assertEquals("画图_20261228_123456.png", ExportNaming.fileName(timestamp, zone, ExportFormat.PNG_TRANSPARENT))
         assertEquals("画图_20261228_123456.jpg", ExportNaming.fileName(timestamp, zone, ExportFormat.JPG))
+        assertEquals("画图_20261228_123456.webp", ExportNaming.fileName(timestamp, zone, ExportFormat.WEBP))
     }
 
     @Test

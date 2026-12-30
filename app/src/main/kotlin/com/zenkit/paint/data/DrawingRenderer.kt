@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.os.Build
 import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportFormat
@@ -87,11 +88,26 @@ object DrawingRenderer {
     fun encodeJpg(bitmap: Bitmap, quality: Int = JpegQuality.STANDARD.percent): ByteArray =
         encodeBitmap(bitmap, Bitmap.CompressFormat.JPEG, quality.coerceIn(0, 100), "JPG 编码失败")
 
+    /** WebP 有损编码：Android 11（API 30）起使用 WEBP_LOSSY，旧系统退回已废弃但仍可用的 WEBP。 */
+    fun encodeWebp(bitmap: Bitmap, quality: Int = JpegQuality.STANDARD.percent): ByteArray {
+        val compressFormat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            @Suppress("DEPRECATION")
+            Bitmap.CompressFormat.WEBP
+        }
+        return encodeBitmap(bitmap, compressFormat, quality.coerceIn(0, 100), "WebP 编码失败")
+    }
+
     fun encode(
         bitmap: Bitmap,
         format: ExportFormat,
         jpegQualityPercent: Int = JpegQuality.STANDARD.percent,
-    ): ByteArray = if (format == ExportFormat.JPG) encodeJpg(bitmap, jpegQualityPercent) else encodePng(bitmap)
+    ): ByteArray = when (format) {
+        ExportFormat.JPG -> encodeJpg(bitmap, jpegQualityPercent)
+        ExportFormat.WEBP -> encodeWebp(bitmap, jpegQualityPercent)
+        ExportFormat.PNG, ExportFormat.PNG_TRANSPARENT -> encodePng(bitmap)
+    }
 
     private fun encodeBitmap(
         bitmap: Bitmap,

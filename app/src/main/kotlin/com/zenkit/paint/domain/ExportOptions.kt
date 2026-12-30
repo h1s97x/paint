@@ -2,7 +2,7 @@ package com.zenkit.paint.domain
 
 import kotlin.math.roundToInt
 
-/** JPEG 压缩质量档位：仅导出 JPEG 时生效，PNG 始终无损编码。 */
+/** 压缩质量档位：仅导出 JPEG 与 WebP 时生效，PNG 始终无损编码。 */
 enum class JpegQuality(
     val percent: Int,
     val label: String,
@@ -18,15 +18,20 @@ enum class JpegQuality(
     }
 }
 
-/** 导出图片格式：白底 / 纸面底色 PNG、透明底 PNG、JPEG（JPEG 始终合成不透明纸面）。 */
+/**
+ * 导出图片格式：白底 / 纸面底色 PNG、透明底 PNG、JPEG 与 WebP（JPEG / WebP 始终合成不透明纸面）。
+ * [usesQuality] 为 true 的格式会按所选质量档位有损压缩，其余格式始终无损。
+ */
 enum class ExportFormat(
     val extension: String,
     val mimeType: String,
     val supportsTransparency: Boolean,
+    val usesQuality: Boolean,
 ) {
-    PNG(ExportNaming.EXTENSION, ExportNaming.MIME, false),
-    PNG_TRANSPARENT("png", ExportNaming.MIME, true),
-    JPG("jpg", "image/jpeg", false),
+    PNG(ExportNaming.EXTENSION, ExportNaming.MIME, false, false),
+    PNG_TRANSPARENT("png", ExportNaming.MIME, true, false),
+    JPG("jpg", "image/jpeg", false, true),
+    WEBP("webp", "image/webp", false, true),
     ;
 
     companion object {
@@ -46,7 +51,7 @@ data class ExportOptions(
 ) {
     val clampedWidth: Int get() = clampWidth(width)
 
-    /** 实际传给 JPEG 编码器的质量百分比（0–100），PNG 导出忽略该值。 */
+    /** 实际传给 JPEG / WebP 编码器的质量百分比（0–100），PNG 导出忽略该值。 */
     val jpegQualityPercent: Int get() = jpegQuality.percent
 
     val height: Int

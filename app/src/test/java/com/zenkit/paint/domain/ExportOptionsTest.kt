@@ -113,4 +113,25 @@ class ExportOptionsTest {
         assertEquals(ExportOptions.MIN_WIDTH, options.height)
         assertEquals(ExportOptions.MAX_WIDTH, ExportOptions(width = 99999, canvasRatio = square).height)
     }
+
+    @Test
+    fun webpFormatHasCorrectMetadataAndUsesQuality() {
+        assertEquals("webp", ExportFormat.WEBP.extension)
+        assertEquals("image/webp", ExportFormat.WEBP.mimeType)
+        assertTrue(!ExportFormat.WEBP.supportsTransparency)
+        assertEquals(ExportFormat.WEBP, ExportFormat.fromName("WEBP"))
+        assertEquals(PaperStyle.CREAM.argb, ExportOptions(format = ExportFormat.WEBP).paperColorFor(PaperStyle.CREAM))
+        val options = ExportOptions(format = ExportFormat.WEBP, jpegQuality = JpegQuality.LOW)
+        assertEquals(JpegQuality.LOW.percent, options.jpegQualityPercent)
+
+        assertTrue(ExportFormat.JPG.usesQuality)
+        assertTrue(ExportFormat.WEBP.usesQuality)
+        assertTrue(!ExportFormat.PNG.usesQuality)
+        assertTrue(!ExportFormat.PNG_TRANSPARENT.usesQuality)
+        assertEquals(listOf(ExportFormat.JPG, ExportFormat.WEBP), ExportFormat.entries.filter { it.usesQuality })
+        assertEquals(
+            listOf(ExportFormat.PNG, ExportFormat.PNG_TRANSPARENT),
+            ExportFormat.entries.filterNot { it.usesQuality },
+        )
+    }
 }

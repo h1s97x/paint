@@ -613,6 +613,25 @@ class PaintViewModelTest {
     }
 
     @Test
+    fun `saving webp to gallery remembers format width and quality`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        val chosen = ExportOptions(
+            format = ExportFormat.WEBP,
+            width = 720,
+            jpegQuality = JpegQuality.LOW,
+        )
+
+        viewModel.saveToGallery(chosen)
+        awaitUntil("WebP 导出失败提示未出现") { !viewModel.state.value.busy && viewModel.state.value.message == "导出图片失败" }
+        val state = viewModel.state.value
+        assertEquals(ExportFormat.WEBP, state.lastExportFormat)
+        assertEquals(720, state.lastExportWidth)
+        assertEquals(JpegQuality.LOW, state.lastExportJpegQuality)
+        verify(settingsStore).setLastExport(ExportFormat.WEBP, 720, JpegQuality.LOW)
+    }
+
+    @Test
     fun `restoreDraft keeps saved canvas ratio in current and history`() {
         val wide = CanvasRatio.create(16, 9)!!
         val square = CanvasRatio.create(1, 1)!!
