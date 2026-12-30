@@ -14,6 +14,7 @@ class SettingsCodecTest {
         assertEquals(false, defaults.helpSeen)
         assertEquals(ColorPalette.DEFAULT, defaults.brushColorArgb)
         assertEquals(BrushSizes.DEFAULT, defaults.brushWidth)
+        assertEquals(CanvasRatio.DEFAULT, defaults.canvasRatio)
         assertEquals(defaults, SettingsCodec.decode(null))
         assertEquals(defaults, SettingsCodec.decode(""))
         assertEquals(defaults, SettingsCodec.decode("UNKNOWN"))
@@ -110,5 +111,20 @@ class SettingsCodecTest {
         assertEquals(true, decoded.helpSeen)
         assertEquals(PaintTool.PEN, decoded.tool)
         assertEquals(ColorPalette.DEFAULT, decoded.brushColorArgb)
+    }
+
+    @Test
+    fun canvasRatioRoundTripsAndFallsBackToDefault() {
+        val ratio = CanvasRatio.create(16, 9)!!
+        val settings = PaintSettings(canvasRatio = ratio)
+        val encoded = SettingsCodec.encode(settings)
+        assertEquals(settings, SettingsCodec.decode(encoded))
+        assertEquals(ratio, SettingsCodec.decode("theme=DARK;ratio=16:9").canvasRatio)
+        assertEquals(CanvasRatio.create(3, 4), SettingsCodec.decode("ratio=6:8").canvasRatio)
+        assertEquals(CanvasRatio.DEFAULT, SettingsCodec.decode("ratio=1:3").canvasRatio)
+        assertEquals(CanvasRatio.DEFAULT, SettingsCodec.decode("ratio=abc").canvasRatio)
+        assertEquals(CanvasRatio.DEFAULT, SettingsCodec.decode("ratio=0:0").canvasRatio)
+        assertEquals(CanvasRatio.DEFAULT, SettingsCodec.decode("ratio=100:100").canvasRatio)
+        assertEquals(CanvasRatio.DEFAULT, SettingsCodec.decode("ratio=").canvasRatio)
     }
 }

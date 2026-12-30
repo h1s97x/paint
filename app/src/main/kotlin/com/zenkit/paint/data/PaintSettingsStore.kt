@@ -3,6 +3,7 @@ package com.zenkit.paint.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.zenkit.paint.domain.BrushSizes
+import com.zenkit.paint.domain.CanvasRatio
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.PaintSettings
 import com.zenkit.paint.domain.PaintTool
@@ -13,7 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 画图本地设置（外观模式与画笔参数）的 SharedPreferences 持久化。 */
+/** 画图本地设置（外观模式、画笔参数与画布比例）的 SharedPreferences 持久化。 */
 class PaintSettingsStore(context: Context) {
     private val prefs: SharedPreferences = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -40,6 +41,8 @@ class PaintSettingsStore(context: Context) {
     fun setBrushWidth(width: Float) = update { it.copy(brushWidth = BrushSizes.clamp(width)) }
 
     fun setHelpSeen(seen: Boolean) = update { it.copy(helpSeen = seen) }
+
+    fun setCanvasRatio(ratio: CanvasRatio) = update { it.copy(canvasRatio = ratio) }
 
     companion object {
         const val PREFS_NAME = "paint_settings"

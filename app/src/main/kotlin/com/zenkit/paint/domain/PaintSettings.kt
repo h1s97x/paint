@@ -12,7 +12,7 @@ enum class ThemeMode {
     }
 }
 
-/** 画图本地设置：外观模式、纸面风格、画笔工具 / 颜色 / 粗细与首次帮助标记。 */
+/** 画图本地设置：外观模式、纸面风格、画笔工具 / 颜色 / 粗细、首次帮助标记与画布比例。 */
 data class PaintSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val paperStyle: PaperStyle = PaperStyle.WHITE,
@@ -20,6 +20,7 @@ data class PaintSettings(
     val brushColorArgb: Int = ColorPalette.DEFAULT,
     val brushWidth: Float = BrushSizes.DEFAULT,
     val helpSeen: Boolean = false,
+    val canvasRatio: CanvasRatio = CanvasRatio.DEFAULT,
 )
 
 /**
@@ -34,6 +35,7 @@ object SettingsCodec {
         "color=${ColorPalette.hex(settings.brushColorArgb)}",
         "width=${BrushSizes.clamp(settings.brushWidth)}",
         "help=${settings.helpSeen}",
+        "ratio=${settings.canvasRatio.label}",
     ).joinToString(";")
 
     fun decode(raw: String?): PaintSettings {
@@ -56,6 +58,7 @@ object SettingsCodec {
             brushColorArgb = fields["color"]?.let(ColorPalette::parseHex) ?: ColorPalette.DEFAULT,
             brushWidth = fields["width"]?.toFloatOrNull()?.let(BrushSizes::clamp) ?: BrushSizes.DEFAULT,
             helpSeen = fields["help"]?.toBooleanStrictOrNull() ?: false,
+            canvasRatio = CanvasRatio.parse(fields["ratio"]) ?: CanvasRatio.DEFAULT,
         )
     }
 }

@@ -344,4 +344,78 @@ class PaintSessionTest {
         assertEquals(PaintSession.DEFAULT_MAX_HISTORY, redone)
     }
 
+    @Test
+    fun setCanvasRatioOnEmptyCanvasDoesNotAddHistory() {
+        val session = session()
+        val square = CanvasRatio.create(1, 1)!!
+        assertTrue(session.setCanvasRatio(square))
+        assertEquals(square, session.document.canvasRatio)
+        assertFalse(session.canUndo)
+        assertFalse(session.canRedo)
+        assertFalse(session.setCanvasRatio(square))
+
+        // 新比例的绘制范围按对应逻辑高度夹取（1:2 时高度为 2160）
+        val tall = CanvasRatio.create(1, 2)!!
+        assertTrue(session.setCanvasRatio(tall))
+        session.drawStroke(10f to 5000f, 20f to -10f)
+        val points = session.document.strokes.single().points
+        assertEquals(StrokePoint(10f, 2160f), points[0])
+        assertEquals(StrokePoint(20f, 0f), points[1])
+        assertEquals(tall, session.document.canvasRatio)
+    }
+
+    @Test
+    fun setCanvasRatioRemapsContentAndIsUndoable() {
+        val session = session()
+        session.selectBrushWidth(40f)
+        session.drawStroke(0f to 0f, 1080f to 1440f)
+        val original = session.document
+
+        val square = CanvasRatio.create(1, 1)!!
+        assertTrue(session.setCanvasRatio(square))
+        assertEquals(square, session.document.canvasRatio)
+        val remapped = session.document.strokes.single()
+        assertEquals(StrokePoint(135f, 0f), remapped.points[0])
+        assertEquals(StrokePoint(945f, 1080f), remapped.points[1])
+        assertEquals(30f, remapped.width)
+        assertTrue(session.canUndo)
+
+        assertTrue(session.undo())
+        assertEquals(original, session.document)
+        assertEquals(CanvasRatio.DEFAULT, session.document.canvasRatio)
+        assertTrue(session.redo())
+        assertEquals(square, session.document.canvasRatio)
+        assertEquals(remapped, session.document.strokes.single())
+    }
+
+    @Test
+    fun setCanvasRatioCancelsActiveStrokeAndKeepsHistoryConsistent() {
+        val session = session()
+        session.drawStroke(10f to 10f, 20f to 20f)
+        session.startStroke(StrokePoint(30f, 30f))
+        val wide = CanvasRatio.create(16, 9)!!
+        assertTrue(session.setCanvasRatio(wide))
+        assertNull(session.activeStroke)
+        assertTrue(session.undo())
+        assertEquals(CanvasRatio.DEFAULT, session.document.canvasRatio)
+        assertEquals(1, session.document.strokes.size)
+    }
+
+    @Test
+    fun clearPreservesCanvasRatioAndUndoRestoresContent() {
+        val session = session()
+        val wide = CanvasRatio.create(4, 3)!!
+        session.setCanvasRatio(wide)
+        session.drawStroke(10f to 10f, 20f to 20f)
+        assertTrue(session.clear())
+        assertTrue(session.document.isEmpty)
+        assertEquals(wide, session.document.canvasRatio)
+
+        assertTrue(session.undo())
+        assertEquals(wide, session.document.canvasRatio)
+        assertEquals(1, session.document.strokes.size)
+        assertTrue(session.redo())
+        assertTrue(session.document.isEmpty)
+        assertEquals(wide, session.document.canvasRatio)
+    }
 }

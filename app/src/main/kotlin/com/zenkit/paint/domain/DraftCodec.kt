@@ -6,11 +6,14 @@ package com.zenkit.paint.domain
  * 这里只记录底图 id，恢复时由数据层按它决定是否挂回已保存的底图。
  *
  * v2 在 v1 的基础上增加完整撤销 / 重做历史：所有快照共用的笔画进入一张去重笔画表，
- * 每个快照只记录底图 id 与笔画索引列表，避免重复存储整张画稿；v1 草稿仍可解码为仅含当前文档的快照。
+ * 每个快照只记录底图 id 与笔画索引列表，避免重复存储整张画稿。
+ * v3 在每个快照文档行中增加画布宽高比（约分后的宽、高），使历史里不同比例的文档也能准确恢复；
+ * v1 / v2 草稿仍可解码，缺失的比例按默认 3:4 处理。
  */
 object DraftCodec {
     const val HEADER = "paint-draft-v1"
     const val HEADER_V2 = "paint-draft-v2"
+    const val HEADER_V3 = "paint-draft-v3"
     private const val NO_BACKGROUND = "-"
     private const val MAX_STROKES = 10_000
     private const val MAX_STROKE_TABLE = 50_000
@@ -48,7 +51,7 @@ object DraftCodec {
         return DrawingDocument(strokes = strokes, backgroundId = backgroundId)
     }
 
-    /** 编码完整会话快照（当前文档 + 撤销 / 重做历史）为 v2 格式。 */
+    /** 编码完整会话快照（当前文档 + 撤销 / 重做历史）为 v3 格式。 */
     fun encodeSnapshot(snapshot: PaintSnapshot): String {
         val table = LinkedHashMap<Stroke, Int>()
         fun indexOf(stroke: Stroke): Int = table.getOrPut(stroke) { table.size }
@@ -58,7 +61,7 @@ object DraftCodec {
         val redoEntries = snapshot.redo.map { doc -> doc to doc.strokes.map(::indexOf) }
 
         return buildString {
-            append(HEADER_V2)
+            append(HEADER_V3)
             append('\n')
             append(table.size)
             append('\n')
@@ -71,6 +74,10 @@ object DraftCodec {
                 append(indices.size)
                 append(' ')
                 append(document.backgroundId?.toString() ?: NO_BACKGROUND)
+                append(' ')
+                append(document.canvasRatio.width)
+                append(' ')
+                append(document.canvasRatio.height)
                 indices.forEach { index ->
                     append(' ')
                     append(index)
@@ -84,17 +91,21 @@ object DraftCodec {
     }
 
     /**
-     * 解析草稿快照：同时兼容 v2（含历史）与 v1（仅当前文档）；格式不符或任意快照损坏时返回 null。
+     * 解析草稿快照：兼容 v3（含比例与历史）、v2（含历史，默认 3:4）与 v1（仅当前文档，默认 3:4）；
+     * 格式不符或任意快照损坏时返回 null。
      */
     fun decodeSnapshot(raw: String?): PaintSnapshot? {
         if (raw.isNullOrBlank()) return null
         val firstLine = raw.lineSequence().firstOrNull()?.trim()
-        if (firstLine == HEADER_V2) return decodeV2(raw)
-        return decode(raw)?.let { PaintSnapshot(current = it) }
+        return when (firstLine) {
+            HEADER_V3 -> decodeSnapshotBody(raw, HEADER_V3, includeRatio = true)
+            HEADER_V2 -> decodeSnapshotBody(raw, HEADER_V2, includeRatio = false)
+            else -> decode(raw)?.let { PaintSnapshot(current = it) }
+        }
     }
 
-    private fun decodeV2(raw: String): PaintSnapshot? {
-        if (raw.lineSequence().firstOrNull()?.trim() != HEADER_V2) return null
+    private fun decodeSnapshotBody(raw: String, header: String, includeRatio: Boolean): PaintSnapshot? {
+        if (raw.lineSequence().firstOrNull()?.trim() != header) return null
         val content = raw.lines().drop(1).filter { it.isNotBlank() }
         var cursor = 0
         fun nextLine(): String? = content.getOrNull(cursor++)
@@ -116,18 +127,26 @@ object DraftCodec {
 
         fun parseDocument(): DrawingDocument? {
             val tokens = nextLine()?.trim()?.split(WHITESPACE) ?: return null
-            if (tokens.size < 2) return null
+            val headerTokens = if (includeRatio) 4 else 2
+            if (tokens.size < headerTokens) return null
             val strokeCount = tokens[0].toIntOrNull() ?: return null
             if (strokeCount < 0 || strokeCount > MAX_STROKES) return null
             val backgroundId = parseBackgroundId(tokens[1])
             if (backgroundId == INVALID_BACKGROUND) return null
-            if (tokens.size != strokeCount + 2) return null
+            val ratio = if (includeRatio) {
+                val width = tokens[2].toIntOrNull() ?: return null
+                val height = tokens[3].toIntOrNull() ?: return null
+                CanvasRatio.create(width, height) ?: return null
+            } else {
+                CanvasRatio.DEFAULT
+            }
+            if (tokens.size != strokeCount + headerTokens) return null
             val strokes = ArrayList<Stroke>(strokeCount)
             for (index in 0 until strokeCount) {
-                val strokeIndex = tokens[index + 2].toIntOrNull() ?: return null
+                val strokeIndex = tokens[index + headerTokens].toIntOrNull() ?: return null
                 strokes.add(table.getOrNull(strokeIndex) ?: return null)
             }
-            return DrawingDocument(strokes = strokes, backgroundId = backgroundId)
+            return DrawingDocument(strokes = strokes, backgroundId = backgroundId, canvasRatio = ratio)
         }
 
         val undo = ArrayList<DrawingDocument>(undoCount)

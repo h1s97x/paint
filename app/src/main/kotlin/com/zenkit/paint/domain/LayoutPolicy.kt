@@ -14,10 +14,15 @@ object LayoutPolicy {
         return SIDE_PANEL_WIDTH_DP.coerceAtMost(totalWidthDp * 0.42f)
     }
 
-    /** 在可用区域内按画布比例（3:4）约束最大可绘制宽度，宽高任一受限都不越界。 */
-    fun canvasWidth(contentWidthDp: Float, contentHeightDp: Float): Float {
+    /** 在可用区域内按画布宽高比约束最大可绘制宽度，宽高任一受限都不越界；默认 3:4。 */
+    fun canvasWidth(
+        contentWidthDp: Float,
+        contentHeightDp: Float,
+        aspectRatio: Float = CanvasSpec.ASPECT_RATIO,
+    ): Float {
         if (!contentWidthDp.isFinite() || !contentHeightDp.isFinite()) return 0f
         if (contentWidthDp <= 0f || contentHeightDp <= 0f) return 0f
-        return minOf(contentWidthDp, contentHeightDp * CanvasSpec.ASPECT_RATIO)
+        val ratio = if (aspectRatio.isFinite() && aspectRatio > 0f) aspectRatio else CanvasSpec.ASPECT_RATIO
+        return minOf(contentWidthDp, contentHeightDp * ratio)
     }
 }

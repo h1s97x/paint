@@ -38,7 +38,7 @@ class DraftSnapshotTest {
             ),
         )
         val encoded = DraftCodec.encodeSnapshot(snapshot)
-        assertTrue(encoded.startsWith(DraftCodec.HEADER_V2))
+        assertTrue(encoded.startsWith(DraftCodec.HEADER_V3))
         val decoded = DraftCodec.decodeSnapshot(encoded)
         assertEquals(snapshot, decoded)
     }
@@ -55,12 +55,12 @@ class DraftSnapshotTest {
         val lines = DraftCodec.encodeSnapshot(snapshot).trimEnd().lines()
         // 头 + 去重笔画数 + 2 条笔画 + 历史计数 + 1 undo + 1 current + 1 redo
         assertEquals(8, lines.size)
-        assertEquals(DraftCodec.HEADER_V2, lines[0])
+        assertEquals(DraftCodec.HEADER_V3, lines[0])
         assertEquals("2", lines[1])
         assertEquals("1 1", lines[4])
-        assertEquals("1 - 0", lines[5])
-        assertEquals("2 - 0 1", lines[6])
-        assertEquals("2 9 0 1", lines[7])
+        assertEquals("1 - 3 4 0", lines[5])
+        assertEquals("2 - 3 4 0 1", lines[6])
+        assertEquals("2 9 3 4 0 1", lines[7])
     }
 
     @Test
@@ -257,6 +257,48 @@ class DraftSnapshotTest {
     }
 
     @Test
+    fun snapshotRoundTripsMixedCanvasRatiosAcrossHistory() {
+        val square = CanvasRatio.create(1, 1)!!
+        val wide = CanvasRatio.create(4, 3)!!
+        val snapshot = PaintSnapshot(
+            current = DrawingDocument(
+                strokes = listOf(stroke(20f)),
+                backgroundId = 1L,
+                canvasRatio = square,
+            ),
+            undo = listOf(
+                DrawingDocument(strokes = listOf(stroke(20f)), canvasRatio = CanvasRatio.DEFAULT),
+                DrawingDocument(canvasRatio = wide),
+            ),
+            redo = listOf(DrawingDocument(canvasRatio = CanvasRatio.DEFAULT)),
+        )
+        val encoded = DraftCodec.encodeSnapshot(snapshot)
+        assertTrue(encoded.startsWith(DraftCodec.HEADER_V3))
+        assertEquals(snapshot, DraftCodec.decodeSnapshot(encoded))
+    }
+
+    @Test
+    fun decodeV2FallsBackToDefaultRatio() {
+        val legacy = "${DraftCodec.HEADER_V2}\n0\n0 0\n0 -\n"
+        val decoded = DraftCodec.decodeSnapshot(legacy)
+        assertEquals(PaintSnapshot(current = DrawingDocument()), decoded)
+    }
+
+    @Test
+    fun decodeV3RejectsMalformedOrOutOfRangeRatios() {
+        val prefix = "${DraftCodec.HEADER_V3}\n0\n0 0\n"
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 -\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 - 3\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 - a 4\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 - 3 b\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 - 0 4\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 - 1 3\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 - 3 1\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 - 100 100\n"))
+        assertNull(DraftCodec.decodeSnapshot("${DraftCodec.HEADER_V3}\n0\n0 0\n0 - 1 1 extra\n"))
+    }
+
+    @Test
     fun snapshotAtHistoryLimitRoundTrips() {
         val session = PaintSession()
         repeat(PaintSession.DEFAULT_MAX_HISTORY + 3) { index ->
@@ -267,5 +309,4 @@ class DraftSnapshotTest {
         assertEquals(PaintSession.DEFAULT_MAX_HISTORY, snapshot.undo.size)
         assertEquals(snapshot, DraftCodec.decodeSnapshot(DraftCodec.encodeSnapshot(snapshot)))
     }
-
 }

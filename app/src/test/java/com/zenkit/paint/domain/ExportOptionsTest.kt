@@ -59,4 +59,27 @@ class ExportOptionsTest {
             assertEquals(width, ExportOptions.clampWidth(width))
         }
     }
+
+    @Test
+    fun heightFollowsCustomCanvasRatio() {
+        val square = CanvasRatio.create(1, 1)!!
+        val wide = CanvasRatio.create(16, 9)!!
+        val landscape = CanvasRatio.create(4, 3)!!
+        val tall = CanvasRatio.create(9, 16)!!
+        assertEquals(1080, ExportOptions(width = 1080, canvasRatio = square).height)
+        assertEquals(608, ExportOptions(width = 1080, canvasRatio = wide).height)
+        assertEquals(810, ExportOptions(width = 1080, canvasRatio = landscape).height)
+        assertEquals(1920, ExportOptions(width = 1080, canvasRatio = tall).height)
+        assertEquals(720, ExportOptions(width = 720, canvasRatio = square).height)
+        assertEquals(1440, ExportOptions(width = 1440, canvasRatio = square).height)
+    }
+
+    @Test
+    fun customRatioHeightUsesClampedWidth() {
+        val square = CanvasRatio.create(1, 1)!!
+        val options = ExportOptions(width = 10, canvasRatio = square)
+        assertEquals(ExportOptions.MIN_WIDTH, options.clampedWidth)
+        assertEquals(ExportOptions.MIN_WIDTH, options.height)
+        assertEquals(ExportOptions.MAX_WIDTH, ExportOptions(width = 99999, canvasRatio = square).height)
+    }
 }

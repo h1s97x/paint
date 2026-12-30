@@ -53,14 +53,14 @@ class PaintSession(
             tool = tool,
             colorArgb = brushColorArgb,
             width = BrushSizes.effectiveWidth(tool, brushWidth),
-            points = listOf(point.clampToCanvas()),
+            points = listOf(point.clampToCanvas(document.canvasRatio)),
         )
     }
 
     fun extendStroke(point: StrokePoint) {
         val current = activeStroke ?: return
         if (!point.x.isFinite() || !point.y.isFinite()) return
-        val clamped = point.clampToCanvas()
+        val clamped = point.clampToCanvas(document.canvasRatio)
         val last = current.points.last()
         val dx = clamped.x - last.x
         val dy = clamped.y - last.y
@@ -98,11 +98,27 @@ class PaintSession(
         return true
     }
 
-    /** 清空整张画布（笔画与底图），可通过撤销恢复；画布本来就空时返回 false。 */
+    /** 清空整张画布（笔画与底图），保留当前画布比例，可通过撤销恢复；画布本来就空时返回 false。 */
     fun clear(): Boolean {
         activeStroke = null
         if (document.isEmpty) return false
-        commit(DrawingDocument())
+        commit(DrawingDocument(canvasRatio = document.canvasRatio))
+        return true
+    }
+
+    /**
+     * 切换画布比例：已有内容按等比居中适配到新比例并可撤销；空白且无历史时只更新比例，不产生撤销步骤。
+     * 返回是否发生了变更。
+     */
+    fun setCanvasRatio(ratio: CanvasRatio): Boolean {
+        if (ratio == document.canvasRatio) return false
+        activeStroke = null
+        val next = CanvasSpec.remap(document, ratio)
+        if (document.isEmpty && undoStack.isEmpty() && redoStack.isEmpty()) {
+            document = next
+        } else {
+            commit(next)
+        }
         return true
     }
 
@@ -155,9 +171,9 @@ class PaintSession(
         redoStack.clear()
     }
 
-    private fun StrokePoint.clampToCanvas(): StrokePoint = StrokePoint(
+    private fun StrokePoint.clampToCanvas(ratio: CanvasRatio): StrokePoint = StrokePoint(
         x = x.coerceIn(0f, CanvasSpec.WIDTH.toFloat()),
-        y = y.coerceIn(0f, CanvasSpec.HEIGHT.toFloat()),
+        y = y.coerceIn(0f, CanvasSpec.heightFor(ratio).toFloat()),
     )
 
     companion object {
