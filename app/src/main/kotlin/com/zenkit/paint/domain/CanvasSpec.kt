@@ -43,6 +43,7 @@ object CanvasSpec {
             strokes = document.strokes.map { stroke ->
                 stroke.copy(
                     width = (stroke.width * mapping.scale).coerceAtLeast(1f),
+                    widths = stroke.widths.map { width -> (width * mapping.scale).coerceAtLeast(1f) },
                     points = stroke.points.map { point -> mapping.map(point, targetWidth, targetHeight) },
                 )
             },

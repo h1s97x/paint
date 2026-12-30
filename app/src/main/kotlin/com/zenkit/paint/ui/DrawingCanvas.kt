@@ -53,14 +53,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
  *
  * 手势：单指绘制（行为不变）；第二根手指按下即取消正在绘制的一笔并进入双指缩放 / 平移，
  * 手势期间不再落笔，全部手指抬起后才恢复单指绘制。视图变换由 [transform] 传入、增量通过 [onTransform] 回报。
+ *
+ * 落笔与移动回调会带上触摸事件时间戳，界面层据此计算运笔速度、生成逐点宽度（速度变宽笔迹）。
  */
 @Composable
 fun DrawingCanvas(
     background: Bitmap?,
     document: DrawingDocument,
     activeStroke: Stroke?,
-    onStrokeStart: (StrokePoint) -> Unit,
-    onStrokeMove: (StrokePoint) -> Unit,
+    onStrokeStart: (StrokePoint, Long) -> Unit,
+    onStrokeMove: (StrokePoint, Long) -> Unit,
     onStrokeEnd: () -> Unit,
     modifier: Modifier = Modifier,
     paperStyle: PaperStyle = PaperStyle.WHITE,
@@ -109,7 +111,7 @@ fun DrawingCanvas(
                         )
                     }
 
-                    currentStart(map(down.position))
+                    currentStart(map(down.position), down.uptimeMillis)
                     down.consume()
                     var transforming = false
                     var previousCentroid: Offset? = null
@@ -155,7 +157,7 @@ fun DrawingCanvas(
                             break
                         }
                         if (change.position != change.previousPosition) {
-                            currentMove(map(change.position))
+                            currentMove(map(change.position), change.uptimeMillis)
                             change.consume()
                         }
                     }
@@ -207,18 +209,36 @@ fun DrawingCanvas(
 private fun DrawScope.drawStroke(stroke: Stroke, scale: Float) {
     if (stroke.points.isEmpty()) return
     val points = stroke.points.map { Offset(it.x * scale, it.y * scale) }
-    val width = (stroke.width * scale).coerceAtLeast(1f)
     val color = Color(stroke.colorArgb)
     val blendMode = if (stroke.tool == PaintTool.ERASER) BlendMode.Clear else BlendMode.SrcOver
 
-    when (points.size) {
-        1 -> drawCircle(
+    if (points.size == 1) {
+        drawCircle(
             color = color,
-            radius = width / 2f,
+            radius = (stroke.widthAt(0) * scale).coerceAtLeast(1f) / 2f,
             center = points[0],
             blendMode = blendMode,
         )
+        return
+    }
 
+    if (stroke.hasVariableWidth) {
+        // 速度变宽笔迹：逐段画线，段宽取相邻两个采样点的平均，圆头衔接
+        for (index in 0 until points.size - 1) {
+            drawLine(
+                color = color,
+                start = points[index],
+                end = points[index + 1],
+                strokeWidth = (stroke.segmentWidth(index) * scale).coerceAtLeast(1f),
+                cap = StrokeCap.Round,
+                blendMode = blendMode,
+            )
+        }
+        return
+    }
+
+    val width = (stroke.width * scale).coerceAtLeast(1f)
+    when (points.size) {
         2 -> drawLine(
             color = color,
             start = points[0],

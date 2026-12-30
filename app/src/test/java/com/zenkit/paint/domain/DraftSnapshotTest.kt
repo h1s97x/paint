@@ -38,7 +38,7 @@ class DraftSnapshotTest {
             ),
         )
         val encoded = DraftCodec.encodeSnapshot(snapshot)
-        assertTrue(encoded.startsWith(DraftCodec.HEADER_V3))
+        assertTrue(encoded.startsWith(DraftCodec.HEADER_V4))
         val decoded = DraftCodec.decodeSnapshot(encoded)
         assertEquals(snapshot, decoded)
     }
@@ -55,7 +55,7 @@ class DraftSnapshotTest {
         val lines = DraftCodec.encodeSnapshot(snapshot).trimEnd().lines()
         // 头 + 去重笔画数 + 2 条笔画 + 历史计数 + 1 undo + 1 current + 1 redo
         assertEquals(8, lines.size)
-        assertEquals(DraftCodec.HEADER_V3, lines[0])
+        assertEquals(DraftCodec.HEADER_V4, lines[0])
         assertEquals("2", lines[1])
         assertEquals("1 1", lines[4])
         assertEquals("1 - 3 4 0", lines[5])
@@ -273,7 +273,7 @@ class DraftSnapshotTest {
             redo = listOf(DrawingDocument(canvasRatio = CanvasRatio.DEFAULT)),
         )
         val encoded = DraftCodec.encodeSnapshot(snapshot)
-        assertTrue(encoded.startsWith(DraftCodec.HEADER_V3))
+        assertTrue(encoded.startsWith(DraftCodec.HEADER_V4))
         assertEquals(snapshot, DraftCodec.decodeSnapshot(encoded))
     }
 
@@ -308,5 +308,72 @@ class DraftSnapshotTest {
         val snapshot = session.snapshot()
         assertEquals(PaintSession.DEFAULT_MAX_HISTORY, snapshot.undo.size)
         assertEquals(snapshot, DraftCodec.decodeSnapshot(DraftCodec.encodeSnapshot(snapshot)))
+    }
+
+    private fun variableStroke() = Stroke(
+        tool = PaintTool.PEN,
+        colorArgb = 0xFF1D1D1D.toInt(),
+        width = 10f,
+        points = listOf(StrokePoint(1f, 2f), StrokePoint(30f, 40f), StrokePoint(60f, 80f)),
+        widths = listOf(10f, 8.25f, 6.5f),
+    )
+
+    @Test
+    fun variableWidthStrokesRoundTrip() {
+        val stroke = variableStroke()
+        val snapshot = PaintSnapshot(
+            current = DrawingDocument(strokes = listOf(stroke)),
+            undo = listOf(DrawingDocument(strokes = listOf(stroke, stroke(9f)))),
+        )
+        val encoded = DraftCodec.encodeSnapshot(snapshot)
+        assertTrue(encoded.contains(" # "))
+        val decoded = DraftCodec.decodeSnapshot(encoded)
+        assertEquals(snapshot, decoded)
+        assertTrue(decoded!!.current.strokes.single().hasVariableWidth)
+    }
+
+    @Test
+    fun equalWidthStrokesKeepLegacyCompatibleLines() {
+        val encoded = DraftCodec.encodeSnapshot(
+            PaintSnapshot(current = DrawingDocument(strokes = listOf(stroke(5f)))),
+        )
+        assertFalse(encoded.contains("#"))
+    }
+
+    @Test
+    fun decodeSnapshotStillReadsLegacyV3WithoutWidths() {
+        val color = 0xFF1D1D1D.toInt()
+        val legacy = buildString {
+            append(DraftCodec.HEADER_V3).append('\n')
+            append("1\n")
+            append("P ").append(color).append(" 10.0 1.0 2.0 30.0 40.0\n")
+            append("0 0\n")
+            append("1 - 3 4 0\n")
+        }
+        val decoded = DraftCodec.decodeSnapshot(legacy)
+        assertNotNull(decoded)
+        val stroke = decoded.current.strokes.single()
+        assertTrue(stroke.widths.isEmpty())
+        assertFalse(stroke.hasVariableWidth)
+        assertEquals(2, stroke.points.size)
+    }
+
+    @Test
+    fun decodeSnapshotRejectsMalformedWidthBlocks() {
+        val prefix = "${DraftCodec.HEADER_V4}\n1\n"
+        val tail = "\n0 0\n1 - 3 4 0\n"
+        assertNull(DraftCodec.decodeSnapshot(prefix + "P 1 10 0 0 10 10 # 4\n" + tail))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "P 1 10 0 0 10 10 # 0 5\n" + tail))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "P 1 10 0 0 10 10 # NaN 5\n" + tail))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "P 1 10 0 0 10 10 #\n" + tail))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "P 1 10 0 0 10 10 # 5 6 7\n" + tail))
+    }
+
+    @Test
+    fun legacyFormatsRejectWidthBlocks() {
+        val prefix = "${DraftCodec.HEADER_V3}\n1\n"
+        val tail = "\n0 0\n1 - 3 4 0\n"
+        assertNull(DraftCodec.decodeSnapshot(prefix + "P 1 10 0 0 # 5\n" + tail))
+        assertNull(DraftCodec.decode("${DraftCodec.HEADER}\n1\nP 1 10 0 0 # 5\n"))
     }
 }

@@ -1,8 +1,13 @@
 package com.zenkit.paint.domain
 
+import kotlin.math.sqrt
+
 /**
  * 画图会话：纯 Kotlin 维护当前文档、正在绘制的一笔、画笔参数与撤销 / 重做历史。
  * 所有界面操作都经由这里改变状态，方便 JVM 单测覆盖完整交互规则。
+ *
+ * 绘制接口的 [startStroke] / [extendStroke] 可选接收事件时间戳：带时间戳时按运笔速度逐点调整线宽
+ * （见 [StrokeDynamics]），不带时间戳时保持整笔等宽，行为与旧版本完全一致。
  */
 class PaintSession(
     initial: DrawingDocument = DrawingDocument(),
@@ -27,6 +32,9 @@ class PaintSession(
     private val undoStack = ArrayDeque<DrawingDocument>()
     private val redoStack = ArrayDeque<DrawingDocument>()
 
+    /** 正在绘制的一笔的速度追踪器；只有落笔时带了时间戳才会创建（否则整笔等宽）。 */
+    private var speedTracker: StrokeSpeedTracker? = null
+
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
     val canClear: Boolean get() = !document.isEmpty
@@ -46,42 +54,54 @@ class PaintSession(
         brushWidth = BrushSizes.clamp(width)
     }
 
-    fun startStroke(point: StrokePoint) {
+    fun startStroke(point: StrokePoint, timeMillis: Long? = null) {
         if (!point.x.isFinite() || !point.y.isFinite()) return
         if (activeStroke != null) finishStroke()
+        val width = BrushSizes.effectiveWidth(tool, brushWidth)
+        val firstWidth = StrokeDynamics.widthFor(width, StrokeDynamics.INITIAL_FACTOR)
         activeStroke = Stroke(
             tool = tool,
             colorArgb = brushColorArgb,
-            width = BrushSizes.effectiveWidth(tool, brushWidth),
+            width = width,
             points = listOf(point.clampToCanvas(document.canvasRatio)),
+            widths = if (timeMillis == null) emptyList() else listOf(firstWidth),
         )
+        speedTracker = timeMillis?.let { StrokeSpeedTracker(it) }
     }
 
-    fun extendStroke(point: StrokePoint) {
+    fun extendStroke(point: StrokePoint, timeMillis: Long? = null) {
         val current = activeStroke ?: return
         if (!point.x.isFinite() || !point.y.isFinite()) return
         val clamped = point.clampToCanvas(document.canvasRatio)
         val last = current.points.last()
         val dx = clamped.x - last.x
         val dy = clamped.y - last.y
-        if (dx * dx + dy * dy < MIN_POINT_DISTANCE * MIN_POINT_DISTANCE) return
-        activeStroke = current.copy(points = current.points + clamped)
+        val squared = dx * dx + dy * dy
+        if (squared < MIN_POINT_DISTANCE * MIN_POINT_DISTANCE) return
+        val tracker = speedTracker
+        val widths = if (tracker == null) {
+            current.widths
+        } else {
+            val factor = tracker.advance(sqrt(squared), timeMillis)
+            current.widths + StrokeDynamics.widthFor(current.width, factor)
+        }
+        activeStroke = current.copy(points = current.points + clamped, widths = widths)
     }
 
     /** 提交当前这一笔：写入文档并压入撤销栈、清空重做栈。 */
     fun finishStroke() {
         val stroke = activeStroke ?: return
-        activeStroke = null
+        clearActiveStroke()
         if (stroke.points.isEmpty()) return
         commit(document.copy(strokes = document.strokes + stroke))
     }
 
     fun cancelStroke() {
-        activeStroke = null
+        clearActiveStroke()
     }
 
     fun undo(): Boolean {
-        activeStroke = null
+        clearActiveStroke()
         val previous = undoStack.removeLastOrNull() ?: return false
         redoStack.addLast(document)
         while (redoStack.size > maxHistory.coerceAtLeast(1)) redoStack.removeFirst()
@@ -90,7 +110,7 @@ class PaintSession(
     }
 
     fun redo(): Boolean {
-        activeStroke = null
+        clearActiveStroke()
         val next = redoStack.removeLastOrNull() ?: return false
         undoStack.addLast(document)
         while (undoStack.size > maxHistory.coerceAtLeast(1)) undoStack.removeFirst()
@@ -100,7 +120,7 @@ class PaintSession(
 
     /** 清空整张画布（笔画与底图），保留当前画布比例，可通过撤销恢复；画布本来就空时返回 false。 */
     fun clear(): Boolean {
-        activeStroke = null
+        clearActiveStroke()
         if (document.isEmpty) return false
         commit(DrawingDocument(canvasRatio = document.canvasRatio))
         return true
@@ -112,7 +132,7 @@ class PaintSession(
      */
     fun setCanvasRatio(ratio: CanvasRatio): Boolean {
         if (ratio == document.canvasRatio) return false
-        activeStroke = null
+        clearActiveStroke()
         val next = CanvasSpec.remap(document, ratio)
         if (document.isEmpty && undoStack.isEmpty() && redoStack.isEmpty()) {
             document = next
@@ -148,7 +168,7 @@ class PaintSession(
 
     /** 从快照恢复会话：保留撤销 / 重做历史，并取消未提交的一笔；历史深度按 [maxHistory] 截断。 */
     fun restoreSnapshot(snapshot: PaintSnapshot) {
-        activeStroke = null
+        clearActiveStroke()
         document = snapshot.current
         val limit = maxHistory.coerceAtLeast(1)
         undoStack.clear()
@@ -169,6 +189,12 @@ class PaintSession(
         while (undoStack.size > maxHistory.coerceAtLeast(1)) undoStack.removeFirst()
         document = next
         redoStack.clear()
+    }
+
+    /** 丢弃未提交的一笔：笔画与速度追踪器必须一起清掉，避免下一笔沿用上一笔的时间基准。 */
+    private fun clearActiveStroke() {
+        activeStroke = null
+        speedTracker = null
     }
 
     private fun StrokePoint.clampToCanvas(ratio: CanvasRatio): StrokePoint = StrokePoint(

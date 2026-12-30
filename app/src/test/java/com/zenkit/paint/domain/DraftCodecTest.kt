@@ -125,4 +125,24 @@ class DraftCodecTest {
         )
         assertEquals(points, decoded?.strokes?.single()?.points)
     }
+
+    @Test
+    fun singleDocumentV1DropsVariableWidths() {
+        val original = DrawingDocument(
+            strokes = listOf(
+                Stroke(
+                    tool = PaintTool.PEN,
+                    colorArgb = 0xFF1D1D1D.toInt(),
+                    width = 10f,
+                    points = listOf(StrokePoint(1f, 2f), StrokePoint(30f, 40f)),
+                    widths = listOf(10f, 6f),
+                ),
+            ),
+        )
+        val decoded = DraftCodec.decode(DraftCodec.encode(original))
+        assertNotNull(decoded)
+        val stroke = decoded.strokes.single()
+        assertTrue(stroke.widths.isEmpty())
+        assertEquals(original.strokes.single().points, stroke.points)
+    }
 }

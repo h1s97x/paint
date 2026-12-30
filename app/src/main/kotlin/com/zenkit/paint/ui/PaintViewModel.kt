@@ -128,15 +128,15 @@ class PaintViewModel(
         publish()
     }
 
-    fun startStroke(point: StrokePoint) {
+    fun startStroke(point: StrokePoint, timeMillis: Long? = null) {
         if (!draftLoaded) return
-        session.startStroke(point)
+        session.startStroke(point, timeMillis)
         publish()
     }
 
-    fun extendStroke(point: StrokePoint) {
+    fun extendStroke(point: StrokePoint, timeMillis: Long? = null) {
         if (!draftLoaded) return
-        session.extendStroke(point)
+        session.extendStroke(point, timeMillis)
         publish()
     }
 

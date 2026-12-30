@@ -22,6 +22,7 @@ import java.io.IOException
  * 把文档离屏渲染为 Bitmap：纸面（[paperColorArgb]，传 null 表示透明底）→ 底图（等比居中）→ 笔画图层。
  * 笔画单独画在一张透明图层上，橡皮擦用 CLEAR 混合擦除该层像素，露出下方底图 / 纸面，
  * 因此屏幕预览（独立离屏图层）与导出结果表现一致。
+ * 等宽笔画按中点二次贝塞尔平滑；速度变宽笔画（带逐点宽度）逐段画线，段宽取相邻采样点平均。
  */
 object DrawingRenderer {
 
@@ -119,12 +120,28 @@ object DrawingRenderer {
         if (points.size == 1) {
             dotPaint.xfermode = xfermode
             dotPaint.color = color
-            canvas.drawCircle(points[0].x, points[0].y, stroke.width / 2f, dotPaint)
+            canvas.drawCircle(points[0].x, points[0].y, stroke.widthAt(0) / 2f, dotPaint)
             return
         }
 
         strokePaint.xfermode = xfermode
         strokePaint.color = color
+
+        if (stroke.hasVariableWidth) {
+            // 速度变宽笔迹：逐段画线，段宽取相邻两个采样点的平均，圆头衔接
+            for (index in 0 until points.size - 1) {
+                strokePaint.strokeWidth = stroke.segmentWidth(index)
+                canvas.drawLine(
+                    points[index].x,
+                    points[index].y,
+                    points[index + 1].x,
+                    points[index + 1].y,
+                    strokePaint,
+                )
+            }
+            return
+        }
+
         strokePaint.strokeWidth = stroke.width
         val path = Path()
         path.moveTo(points[0].x, points[0].y)
