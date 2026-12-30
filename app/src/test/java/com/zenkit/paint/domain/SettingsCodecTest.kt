@@ -127,4 +127,34 @@ class SettingsCodecTest {
         assertEquals(CanvasRatio.DEFAULT, SettingsCodec.decode("ratio=100:100").canvasRatio)
         assertEquals(CanvasRatio.DEFAULT, SettingsCodec.decode("ratio=").canvasRatio)
     }
+
+    @Test
+    fun paletteHistoryRoundTrips() {
+        val settings = PaintSettings(
+            recentColors = listOf(0xFFE53935.toInt(), 0xFF279CF0.toInt()),
+            customColors = listOf(0xFF34B45A.toInt(), 0xFF9A4FE0.toInt()),
+        )
+        assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+    }
+
+    @Test
+    fun malformedPaletteListsSkipInvalidAndDeduplicateColors() {
+        val decoded = SettingsCodec.decode("recent=#111,xyz,#111111,#222222;custom=not-a-color,#ABCDEF,#abcdef")
+        assertEquals(listOf(0xFF111111.toInt(), 0xFF222222.toInt()), decoded.recentColors)
+        assertEquals(listOf(0xFFABCDEF.toInt()), decoded.customColors)
+        assertEquals(emptyList(), SettingsCodec.decode("recent=;custom=#12").recentColors)
+        assertEquals(emptyList(), SettingsCodec.decode("recent=;custom=#12").customColors)
+        assertEquals(emptyList(), SettingsCodec.decode("theme=DARK").recentColors)
+    }
+
+    @Test
+    fun paletteListsAreTruncatedToLimits() {
+        val manyRecent = (1..ColorPalette.MAX_RECENT + 4).map { 0xFF000000.toInt() or it }
+        val manyCustom = (1..ColorPalette.MAX_CUSTOM + 4).map { 0xFF100000.toInt() or it }
+        val encoded = "recent=${manyRecent.joinToString(",") { ColorPalette.hex(it) }};" +
+            "custom=${manyCustom.joinToString(",") { ColorPalette.hex(it) }}"
+        val decoded = SettingsCodec.decode(encoded)
+        assertEquals(manyRecent.take(ColorPalette.MAX_RECENT), decoded.recentColors)
+        assertEquals(manyCustom.take(ColorPalette.MAX_CUSTOM), decoded.customColors)
+    }
 }

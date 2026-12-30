@@ -264,6 +264,9 @@ fun PaintScreen(
     if (showColorPicker) {
         ColorPickerDialog(
             initialArgb = state.colorArgb,
+            savedColors = state.customColors,
+            onSaveColor = viewModel::saveCustomColor,
+            onDeleteColor = viewModel::removeCustomColor,
             onConfirm = { argb ->
                 showColorPicker = false
                 viewModel.selectColor(argb)
@@ -536,7 +539,7 @@ private fun PaintToolPanel(
 
             Spacer(Modifier.height(10.dp))
 
-            // 第二行：预设色板 + 自定义颜色，托盘底色与面板区分层次
+            // 第二行：最近使用 + 预设色板 + 已保存自定义色 + 自定义取色入口，托盘底色与面板区分层次
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -547,6 +550,21 @@ private fun PaintToolPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (state.recentColors.isNotEmpty()) {
+                    PaletteTrayLabel(text = "最近")
+                    state.recentColors.forEach { argb ->
+                        ColorSwatch(
+                            argb = argb,
+                            selected = state.tool == PaintTool.PEN && state.colorArgb == argb,
+                            onClick = {
+                                onSelectColor(argb)
+                                if (state.tool != PaintTool.PEN) onSelectTool(PaintTool.PEN)
+                            },
+                            description = "最近使用颜色 ${PaintA11y.colorName(argb)}",
+                        )
+                    }
+                    PaletteTrayDivider()
+                }
                 ColorPalette.presets.forEachIndexed { index, argb ->
                     RevealOnEnter(index = index) {
                         ColorSwatch(
@@ -556,6 +574,21 @@ private fun PaintToolPanel(
                                 onSelectColor(argb)
                                 if (state.tool != PaintTool.PEN) onSelectTool(PaintTool.PEN)
                             },
+                        )
+                    }
+                }
+                if (state.customColors.isNotEmpty()) {
+                    PaletteTrayDivider()
+                    PaletteTrayLabel(text = "已保存")
+                    state.customColors.forEach { argb ->
+                        ColorSwatch(
+                            argb = argb,
+                            selected = state.tool == PaintTool.PEN && state.colorArgb == argb,
+                            onClick = {
+                                onSelectColor(argb)
+                                if (state.tool != PaintTool.PEN) onSelectTool(PaintTool.PEN)
+                            },
+                            description = "已保存自定义颜色 ${PaintA11y.colorName(argb)}",
                         )
                     }
                 }
@@ -610,6 +643,30 @@ private fun PaintToolPanel(
             }
         }
     }
+}
+
+/** 调色板托盘内的小节文字（最近 / 已保存）。 */
+@Composable
+private fun PaletteTrayLabel(text: String) {
+    val palette = LocalPaintPalette.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = palette.muted,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
+
+/** 调色板托盘内的竖向分隔线。 */
+@Composable
+private fun PaletteTrayDivider() {
+    val palette = LocalPaintPalette.current
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 3.dp)
+            .size(width = 1.dp, height = 24.dp)
+            .background(palette.muted.copy(alpha = 0.25f)),
+    )
 }
 
 /** 空白画布提示：独立于 Column / Box 作用域，避免与 ColumnScope.AnimatedVisibility 重载冲突。 */

@@ -44,6 +44,14 @@ class PaintSettingsStore(context: Context) {
 
     fun setCanvasRatio(ratio: CanvasRatio) = update { it.copy(canvasRatio = ratio) }
 
+    fun setRecentColors(colors: List<Int>) = update {
+        it.copy(recentColors = ColorPalette.sanitizeRecent(colors.map(ColorPalette::opaque)))
+    }
+
+    fun setCustomColors(colors: List<Int>) = update {
+        it.copy(customColors = ColorPalette.sanitizeCustom(colors.map(ColorPalette::opaque)))
+    }
+
     companion object {
         const val PREFS_NAME = "paint_settings"
         const val KEY_SETTINGS = "settings"

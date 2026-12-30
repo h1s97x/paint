@@ -436,6 +436,62 @@ class PaintViewModelTest {
     }
 
     @Test
+    fun `init restores palette history`() {
+        val red = 0xFFE53935.toInt()
+        val blue = 0xFF279CF0.toInt()
+        val green = 0xFF34B45A.toInt()
+        settingsFlow.value = PaintSettings(
+            recentColors = listOf(red, red, blue),
+            customColors = listOf(green),
+        )
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        val state = viewModel.state.value
+        assertEquals(listOf(red, blue), state.recentColors)
+        assertEquals(listOf(green), state.customColors)
+    }
+
+    @Test
+    fun `selecting colors records deduplicated recent history and persists`() {
+        val red = 0xFFE53935.toInt()
+        val blue = 0xFF279CF0.toInt()
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        viewModel.selectColor(0x00E53935)
+        assertEquals(listOf(red), viewModel.state.value.recentColors)
+        verify(settingsStore).setRecentColors(listOf(red))
+
+        viewModel.selectColor(blue)
+        assertEquals(listOf(blue, red), viewModel.state.value.recentColors)
+        verify(settingsStore).setRecentColors(listOf(blue, red))
+
+        viewModel.selectColor(red)
+        assertEquals(listOf(red, blue), viewModel.state.value.recentColors)
+        verify(settingsStore).setRecentColors(listOf(red, blue))
+    }
+
+    @Test
+    fun `saving and removing custom colors updates state and persists`() {
+        val custom = 0xFF123456.toInt()
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+
+        viewModel.saveCustomColor(0x00123456)
+        assertEquals(listOf(custom), viewModel.state.value.customColors)
+        verify(settingsStore).setCustomColors(listOf(custom))
+
+        // 重复保存不重复写入
+        viewModel.saveCustomColor(custom)
+        assertEquals(listOf(custom), viewModel.state.value.customColors)
+        verify(settingsStore, times(1)).setCustomColors(listOf(custom))
+
+        viewModel.removeCustomColor(custom)
+        assertTrue(viewModel.state.value.customColors.isEmpty())
+        verify(settingsStore).setCustomColors(emptyList<Int>())
+    }
+
+    @Test
     fun `restoreDraft keeps saved canvas ratio in current and history`() {
         val wide = CanvasRatio.create(16, 9)!!
         val square = CanvasRatio.create(1, 1)!!

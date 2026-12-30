@@ -254,6 +254,7 @@ fun ColorSwatch(
     argb: Int,
     selected: Boolean,
     onClick: () -> Unit,
+    description: String = "预设颜色 ${PaintA11y.colorName(argb)}",
 ) {
     val palette = LocalPaintPalette.current
     val selection by animateFloatAsState(
@@ -265,7 +266,7 @@ fun ColorSwatch(
         modifier = Modifier
             .size(42.dp)
             .semantics {
-                contentDescription = "预设颜色 ${PaintA11y.colorName(argb)}"
+                contentDescription = description
                 this.selected = selected
             }
             .pressable(

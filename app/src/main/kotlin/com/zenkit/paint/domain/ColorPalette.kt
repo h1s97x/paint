@@ -65,6 +65,12 @@ object ColorPalette {
 
     const val DEFAULT = 0xFF1D1D1D.toInt()
 
+    /** 最近使用颜色最多记录数量。 */
+    const val MAX_RECENT = 8
+
+    /** 用户保存的自定义颜色最多保留数量。 */
+    const val MAX_CUSTOM = 12
+
     val presets: List<Int> = listOf(
         0xFF1D1D1D.toInt(), // 墨黑
         0xFF6B6B70.toInt(), // 深灰
@@ -86,6 +92,34 @@ object ColorPalette {
     fun isLight(argb: Int): Boolean = ColorMath.luminance(argb) >= 0.72f
 
     fun hex(argb: Int): String = "#%06X".format(argb and 0xFFFFFF)
+
+    /** 记录一次颜色使用：移到最前、去重、统一为不透明色并截断到上限。 */
+    fun recordRecent(current: List<Int>, argb: Int, limit: Int = MAX_RECENT): List<Int> {
+        val color = opaque(argb)
+        val cap = limit.coerceAtLeast(1)
+        return (listOf(color) + sanitizeColors(current, cap).filter { it != color }).take(cap)
+    }
+
+    /** 添加自定义保存颜色：已存在时不重复添加；超出上限丢弃最早保存的颜色。 */
+    fun addCustom(current: List<Int>, argb: Int, limit: Int = MAX_CUSTOM): List<Int> {
+        val color = opaque(argb)
+        val sanitized = sanitizeColors(current, limit)
+        if (color in sanitized) return sanitized
+        return (listOf(color) + sanitized).take(limit.coerceAtLeast(1))
+    }
+
+    /** 删除自定义保存颜色。 */
+    fun removeCustom(current: List<Int>, argb: Int, limit: Int = MAX_CUSTOM): List<Int> {
+        val color = opaque(argb)
+        return sanitizeColors(current, limit).filter { it != color }
+    }
+
+    fun sanitizeRecent(colors: List<Int>): List<Int> = sanitizeColors(colors, MAX_RECENT)
+
+    fun sanitizeCustom(colors: List<Int>): List<Int> = sanitizeColors(colors, MAX_CUSTOM)
+
+    private fun sanitizeColors(colors: List<Int>, limit: Int): List<Int> =
+        colors.map(::opaque).distinct().take(limit.coerceAtLeast(0))
 
     /** 解析 #RGB / #RRGGBB / RRGGBB 形式的十六进制颜色，非法输入返回 null。 */
     fun parseHex(input: String): Int? {

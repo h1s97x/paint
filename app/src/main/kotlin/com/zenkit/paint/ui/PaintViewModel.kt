@@ -13,6 +13,7 @@ import com.zenkit.paint.data.DrawingRenderer
 import com.zenkit.paint.data.PaintSettingsStore
 import com.zenkit.paint.data.PaintingExporter
 import com.zenkit.paint.domain.CanvasRatio
+import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportNaming
 import com.zenkit.paint.domain.ExportOptions
@@ -61,9 +62,14 @@ class PaintViewModel(
 
     val settings: StateFlow<PaintSettings> = settingsStore.settings
 
+    private var recentColors: List<Int> = emptyList()
+    private var customColors: List<Int> = emptyList()
+
     init {
         // 恢复上次使用的画笔工具、颜色与粗细（草稿只保存笔画，画笔参数属于个人偏好）
         val saved = settingsStore.settings.value
+        recentColors = ColorPalette.sanitizeRecent(saved.recentColors)
+        customColors = ColorPalette.sanitizeCustom(saved.customColors)
         session.setCanvasRatio(saved.canvasRatio)
         session.selectTool(saved.tool)
         session.selectColor(saved.brushColorArgb)
@@ -81,7 +87,31 @@ class PaintViewModel(
     fun selectColor(argb: Int) {
         session.selectColor(argb)
         settingsStore.setBrushColor(argb)
+        val updatedRecent = ColorPalette.recordRecent(recentColors, argb)
+        if (updatedRecent != recentColors) {
+            recentColors = updatedRecent
+            settingsStore.setRecentColors(updatedRecent)
+        }
         publish()
+    }
+
+    /** 把颜色保存到自定义调色板（已存在时不重复，超出上限丢弃最早保存的颜色）。 */
+    fun saveCustomColor(argb: Int) {
+        val updated = ColorPalette.addCustom(customColors, argb)
+        if (updated != customColors) {
+            customColors = updated
+            settingsStore.setCustomColors(updated)
+            publish()
+        }
+    }
+
+    fun removeCustomColor(argb: Int) {
+        val updated = ColorPalette.removeCustom(customColors, argb)
+        if (updated != customColors) {
+            customColors = updated
+            settingsStore.setCustomColors(updated)
+            publish()
+        }
     }
 
     fun selectBrushWidth(width: Float) {
@@ -370,6 +400,8 @@ class PaintViewModel(
                 canvasEmpty = session.isCanvasEmpty,
                 hasBackground = session.document.backgroundId != null,
                 backgroundBitmap = session.document.backgroundId?.let { backgroundBitmaps[it] },
+                recentColors = recentColors,
+                customColors = customColors,
             )
         }
     }

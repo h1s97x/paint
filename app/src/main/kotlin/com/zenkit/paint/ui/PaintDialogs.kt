@@ -67,8 +67,10 @@ import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.ExportFormat
 import com.zenkit.paint.domain.ExportOptions
 import com.zenkit.paint.domain.HsvColor
+import com.zenkit.paint.domain.PaintA11y
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.ThemeMode
+import com.zenkit.paint.ui.components.ColorSwatch
 import com.zenkit.paint.ui.components.PaintDialogAction
 import com.zenkit.paint.ui.components.PaintDialogActionStyle
 import com.zenkit.paint.ui.components.PaintHaptic
@@ -102,10 +104,13 @@ private fun DialogIconBadge(
     }
 }
 
-/** 自定义颜色：HSV 三通道滑杆 + 实时色块与十六进制值。 */
+/** 自定义颜色：HSV 三通道滑杆 + 实时色块与十六进制值，支持保存 / 删除自定义颜色。 */
 @Composable
 fun ColorPickerDialog(
     initialArgb: Int,
+    savedColors: List<Int> = emptyList(),
+    onSaveColor: (Int) -> Unit = {},
+    onDeleteColor: (Int) -> Unit = {},
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -139,7 +144,11 @@ fun ColorPickerDialog(
             Text(text = "自定义颜色", style = MaterialTheme.typography.titleMedium, color = palette.text)
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -187,6 +196,85 @@ fun ColorPickerDialog(
                     valueLabel = "${(hsv.value * 100f).roundToInt()}%",
                     onChange = { hsv = hsv.copy(value = it) },
                 )
+                Spacer(Modifier.height(6.dp))
+                val alreadySaved = currentArgb in savedColors
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressable(
+                            scaleDown = 0.97f,
+                            haptic = PaintHaptic.TICK,
+                            role = Role.Button,
+                            shape = PaintShapes.Control,
+                            onClick = { if (!alreadySaved) onSaveColor(currentArgb) },
+                        )
+                        .background(if (alreadySaved) palette.surfaceAlt else palette.accentSoft)
+                        .border(1.dp, palette.hairline, PaintShapes.Control)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (alreadySaved) PaintIcons.Check else PaintIcons.Add,
+                        contentDescription = null,
+                        tint = if (alreadySaved) palette.muted else palette.onAccentSoft,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (alreadySaved) "已保存到自定义调色板" else "保存当前颜色到自定义调色板",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (alreadySaved) palette.muted else palette.onAccentSoft,
+                    )
+                }
+                if (savedColors.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "已保存颜色（点色块载入，点垃圾桶删除）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.muted,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        savedColors.forEach { argb ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ColorSwatch(
+                                    argb = argb,
+                                    selected = argb == currentArgb,
+                                    onClick = { hsv = ColorMath.argbToHsv(argb) },
+                                    description = "已保存颜色 ${PaintA11y.colorName(argb)}",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .semantics {
+                                            contentDescription = "删除已保存颜色 ${PaintA11y.colorName(argb)}"
+                                        }
+                                        .pressable(
+                                            scaleDown = 0.86f,
+                                            haptic = PaintHaptic.TICK,
+                                            role = Role.Button,
+                                            shape = CircleShape,
+                                            onClick = { onDeleteColor(argb) },
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = PaintIcons.Trash,
+                                        contentDescription = null,
+                                        tint = palette.danger,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -930,7 +1018,7 @@ fun HelpDialog(
     val palette = LocalPaintPalette.current
     val sections = listOf(
         "开始画图" to "在画布上按住拖动即可落笔，单点点击会留下圆点。",
-        "工具与颜色" to "底部面板切换画笔 / 橡皮，点色块或「自定义」取色，「粗细」滑杆调节笔宽；橡皮以镂空方式擦除笔画并露出底图。",
+        "工具与颜色" to "底部面板切换画笔 / 橡皮，点色块或「自定义」取色，「粗细」滑杆调节笔宽；最近使用的颜色会自动排在色板最前，取色弹窗可把当前颜色保存到自定义调色板，也可在已保存颜色旁点垃圾桶删除。",
         "底图与草稿" to "顶栏相册按钮可选取、更换或移除底图；笔画与底图会自动保存为草稿，下次打开自动恢复，清空画布会一并清除草稿。",
         "画布比例" to "顶栏外观与画布设置中可选 3:4 等预设或自定义宽高比（1:2 到 2:1）；已有画作会等比居中适配并保留缩放后的内容，切换比例可撤销。",
         "撤销与保存" to "撤销 / 重做最多保留 200 步；保存时可选择 PNG 纸面底色、透明 PNG 或 JPG 以及输出尺寸，尺寸会跟随当前画布比例，分享以 PNG 发送当前画作。",

@@ -12,7 +12,7 @@ enum class ThemeMode {
     }
 }
 
-/** 画图本地设置：外观模式、纸面风格、画笔工具 / 颜色 / 粗细、首次帮助标记与画布比例。 */
+/** 画图本地设置：外观模式、纸面风格、画笔工具 / 颜色 / 粗细、首次帮助标记、画布比例与调色板历史。 */
 data class PaintSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val paperStyle: PaperStyle = PaperStyle.WHITE,
@@ -21,6 +21,8 @@ data class PaintSettings(
     val brushWidth: Float = BrushSizes.DEFAULT,
     val helpSeen: Boolean = false,
     val canvasRatio: CanvasRatio = CanvasRatio.DEFAULT,
+    val recentColors: List<Int> = emptyList(),
+    val customColors: List<Int> = emptyList(),
 )
 
 /**
@@ -36,7 +38,19 @@ object SettingsCodec {
         "width=${BrushSizes.clamp(settings.brushWidth)}",
         "help=${settings.helpSeen}",
         "ratio=${settings.canvasRatio.label}",
+        "recent=${encodeColors(ColorPalette.sanitizeRecent(settings.recentColors))}",
+        "custom=${encodeColors(ColorPalette.sanitizeCustom(settings.customColors))}",
     ).joinToString(";")
+
+    private fun encodeColors(colors: List<Int>): String = colors.joinToString(",") { ColorPalette.hex(it) }
+
+    private fun decodeColors(raw: String?, limit: Int): List<Int> =
+        raw.orEmpty()
+            .split(',')
+            .mapNotNull { ColorPalette.parseHex(it) }
+            .map(ColorPalette::opaque)
+            .distinct()
+            .take(limit)
 
     fun decode(raw: String?): PaintSettings {
         val text = raw?.trim().orEmpty()
@@ -59,6 +73,8 @@ object SettingsCodec {
             brushWidth = fields["width"]?.toFloatOrNull()?.let(BrushSizes::clamp) ?: BrushSizes.DEFAULT,
             helpSeen = fields["help"]?.toBooleanStrictOrNull() ?: false,
             canvasRatio = CanvasRatio.parse(fields["ratio"]) ?: CanvasRatio.DEFAULT,
+            recentColors = decodeColors(fields["recent"], ColorPalette.MAX_RECENT),
+            customColors = decodeColors(fields["custom"], ColorPalette.MAX_CUSTOM),
         )
     }
 }

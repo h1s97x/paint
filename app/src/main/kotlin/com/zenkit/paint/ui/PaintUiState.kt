@@ -29,4 +29,6 @@ data class PaintUiState(
     val busy: Boolean = false,
     val message: String? = null,
     val shareRequest: ShareRequest? = null,
+    val recentColors: List<Int> = emptyList(),
+    val customColors: List<Int> = emptyList(),
 )
