@@ -22,7 +22,7 @@
 
 ## 本地基线（2026-12-30）
 
-- `:app:testDebugUnitTest`：16 个测试类、152 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
+- `:app:testDebugUnitTest`：17 个测试类、170 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
 - `:app:assembleDebug`：构建成功，产物 `app/build/outputs/apk/debug/app-debug.apk`。
 - `:app:ktlintCheck`：主源码、单测源码与 Kotlin 脚本均通过，0 项告警。
 - 本地命令：`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck`（未运行 `gradlew --stop`）。
@@ -38,17 +38,17 @@
   ```
 
   报告位置：`app/build/reports/kover/htmlDebug/index.html`、`app/build/reports/kover/reportDebug.xml`。报告任务会自动触发该构建变体的单元测试。
-- 基线（2026-12-30，`:app` debug 变体，152 项 JVM 单元测试）：
+- 基线（2026-12-30，`:app` debug 变体，170 项 JVM 单元测试）：
 
   | 指标 | 已覆盖 / 总数 | 覆盖率 |
   | --- | --- | --- |
-  | 行（LINE） | 730 / 2975 | 24.54% |
-  | 指令（INSTRUCTION） | 5566 / 27420 | 20.30% |
-  | 分支（BRANCH） | 494 / 1384 | 35.69% |
-  | 方法（METHOD） | 156 / 438 | 35.62% |
-  | 类（CLASS） | 46 / 81 | 56.79% |
+  | 行（LINE） | 824 / 3275 | 25.16% |
+  | 指令（INSTRUCTION） | 6246 / 30169 | 20.70% |
+  | 分支（BRANCH） | 520 / 1490 | 34.90% |
+  | 方法（METHOD） | 175 / 476 | 36.76% |
+  | 类（CLASS） | 48 / 83 | 57.83% |
 
-- 本轮补充：新增 `CanvasRatioTest` 10 项并扩充 `DraftSnapshotTest`、`PaintSessionTest`、`ExportOptionsTest`、`LayoutPolicyTest`、`SettingsCodecTest`、`PaintViewModelTest` 共 16 项，覆盖自定义画布比例、等比适配与导出尺寸、草稿 v3 比例持久化及 200 步历史上限；此前 `PaintViewModelTest`（12 个用例，引入 `kotlinx-coroutines-test` 与 `mockito-core` 测试依赖）继续保留。
+- 本轮补充：新增 `PaletteColorsTest` 6 项并扩充 `SettingsCodecTest` 5 项、`ExportOptionsTest` 2 项、`PaintViewModelTest` 5 项共 18 项，覆盖最近 / 自定义颜色规则与持久化容错、JPEG 质量档位与记住上次导出选项；此前 `CanvasRatioTest` 10 项与 `PaintViewModelTest`（12 个用例，引入 `kotlinx-coroutines-test` 与 `mockito-core` 测试依赖）继续保留。
 - 说明：当前只统计本地 JVM 单元测试（不含 `androidTest` / 真机插桩测试），统计范围包含 Compose UI、生成的 `BuildConfig` 等；本基线用于后续趋势对比，暂未配置 `koverVerify` 门禁阈值。
 
 ## 静态检查（ktlint）
