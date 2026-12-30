@@ -58,9 +58,9 @@ object DrawingRenderer {
                     style = Paint.Style.FILL
                 }
                 val clearXfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-                // 笔画坐标与宽度都以逻辑画布 1080×1440 为单位，按输出尺寸整体缩放
+                // 笔画坐标与宽度都以逻辑画布（1080 × 当前比例高度）为单位，按输出尺寸整体缩放
                 val scaleX = width.toFloat() / CanvasSpec.WIDTH
-                val scaleY = height.toFloat() / CanvasSpec.HEIGHT
+                val scaleY = height.toFloat() / CanvasSpec.heightFor(document.canvasRatio)
                 layerCanvas.save()
                 try {
                     layerCanvas.scale(scaleX, scaleY)

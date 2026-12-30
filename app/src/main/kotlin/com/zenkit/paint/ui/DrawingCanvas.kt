@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
 
 /**
- * 画布：固定 3:4 逻辑坐标系（[CanvasSpec.WIDTH] × [CanvasSpec.HEIGHT]），触摸坐标按视图尺寸等比映射，
+ * 画布：逻辑坐标系宽度固定为 [CanvasSpec.WIDTH]、高度按文档画布比例换算，触摸坐标按视图尺寸等比映射，
  * 因此预览与导出结果一致、与屏幕尺寸无关。
  *
  * 分两层绘制：
@@ -74,14 +74,15 @@ fun DrawingCanvas(
             }
             .clip(PaintShapes.Canvas)
             .background(Color(paperStyle.argb))
-            .pointerInput(Unit) {
+            .pointerInput(document.canvasRatio) {
+                val logicalHeight = CanvasSpec.heightFor(document.canvasRatio).toFloat()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val viewWidth = size.width.toFloat().coerceAtLeast(1f)
                     val viewHeight = size.height.toFloat().coerceAtLeast(1f)
                     fun map(position: Offset): StrokePoint = StrokePoint(
                         x = (position.x / viewWidth * CanvasSpec.WIDTH).coerceIn(0f, CanvasSpec.WIDTH.toFloat()),
-                        y = (position.y / viewHeight * CanvasSpec.HEIGHT).coerceIn(0f, CanvasSpec.HEIGHT.toFloat()),
+                        y = (position.y / viewHeight * logicalHeight).coerceIn(0f, logicalHeight),
                     )
                     currentStart(map(down.position))
                     down.consume()

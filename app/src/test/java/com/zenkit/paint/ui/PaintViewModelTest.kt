@@ -8,6 +8,7 @@ import com.zenkit.paint.data.PaintSettingsStore
 import com.zenkit.paint.data.PaintingExporter
 import com.zenkit.paint.data.SavedDraft
 import com.zenkit.paint.domain.BrushSizes
+import com.zenkit.paint.domain.CanvasRatio
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.PaintSettings
 import com.zenkit.paint.domain.PaintSnapshot
@@ -388,5 +389,68 @@ class PaintViewModelTest {
         gate.countDown()
         awaitDraftLoaded(viewModel)
         verify(draftStore, timeout(3_000)).clear()
+    }
+
+    @Test
+    fun `setCanvasRatio persists ratio remaps existing content and is undoable`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        val square = CanvasRatio.create(1, 1)!!
+        val wide = CanvasRatio.create(4, 3)!!
+
+        viewModel.setCanvasRatio(square)
+        assertEquals(square, viewModel.state.value.document.canvasRatio)
+        assertFalse(viewModel.state.value.canUndo)
+        verify(settingsStore).setCanvasRatio(square)
+
+        viewModel.startStroke(StrokePoint(0f, 0f))
+        viewModel.extendStroke(StrokePoint(1080f, 1080f))
+        viewModel.finishStroke()
+        val squareDocument = viewModel.state.value.document
+        verify(draftStore, timeout(3_000)).saveSnapshot(PaintSnapshot(current = squareDocument, undo = listOf(DrawingDocument(canvasRatio = square))))
+
+        viewModel.setCanvasRatio(wide)
+        val remapped = viewModel.state.value.document
+        assertEquals(wide, remapped.canvasRatio)
+        assertTrue(viewModel.state.value.canUndo)
+        verify(settingsStore).setCanvasRatio(wide)
+        val expectedSnapshot = PaintSnapshot(
+            current = remapped,
+            undo = listOf(DrawingDocument(canvasRatio = square), squareDocument),
+        )
+        verify(draftStore, timeout(3_000)).saveSnapshot(expectedSnapshot)
+
+        viewModel.undo()
+        assertEquals(square, viewModel.state.value.document.canvasRatio)
+        assertEquals(squareDocument, viewModel.state.value.document)
+        assertEquals(square, viewModel.state.value.document.canvasRatio)
+    }
+
+    @Test
+    fun `init restores saved canvas ratio before draft loads`() {
+        val tall = CanvasRatio.create(9, 16)!!
+        settingsFlow.value = PaintSettings(canvasRatio = tall)
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        assertEquals(tall, viewModel.state.value.document.canvasRatio)
+    }
+
+    @Test
+    fun `restoreDraft keeps saved canvas ratio in current and history`() {
+        val wide = CanvasRatio.create(16, 9)!!
+        val square = CanvasRatio.create(1, 1)!!
+        val current = DrawingDocument(canvasRatio = wide)
+        val undo = DrawingDocument(canvasRatio = square)
+        `when`(draftStore.load()).thenReturn(
+            SavedDraft(
+                snapshot = PaintSnapshot(current = current, undo = listOf(undo)),
+                backgrounds = emptyMap(),
+            ),
+        )
+        val viewModel = createViewModel()
+        awaitUntil("草稿未恢复") { viewModel.state.value.message == "已恢复上次画作" }
+        assertEquals(wide, viewModel.state.value.document.canvasRatio)
+        viewModel.undo()
+        assertEquals(square, viewModel.state.value.document.canvasRatio)
     }
 }

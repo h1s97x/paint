@@ -12,6 +12,7 @@ import com.zenkit.paint.data.DraftStore
 import com.zenkit.paint.data.DrawingRenderer
 import com.zenkit.paint.data.PaintSettingsStore
 import com.zenkit.paint.data.PaintingExporter
+import com.zenkit.paint.domain.CanvasRatio
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportNaming
 import com.zenkit.paint.domain.ExportOptions
@@ -63,6 +64,7 @@ class PaintViewModel(
     init {
         // 恢复上次使用的画笔工具、颜色与粗细（草稿只保存笔画，画笔参数属于个人偏好）
         val saved = settingsStore.settings.value
+        session.setCanvasRatio(saved.canvasRatio)
         session.selectTool(saved.tool)
         session.selectColor(saved.brushColorArgb)
         session.selectBrushWidth(saved.brushWidth)
@@ -160,6 +162,16 @@ class PaintViewModel(
         settingsStore.setHelpSeen(seen)
     }
 
+    /** 切换画布比例：已有内容按等比居中适配并记入历史，同时持久化比例偏好与草稿。 */
+    fun setCanvasRatio(ratio: CanvasRatio) {
+        if (!draftLoaded) return
+        if (session.setCanvasRatio(ratio)) {
+            settingsStore.setCanvasRatio(ratio)
+            publish()
+            persistDraft()
+        }
+    }
+
     /** 从相册选中的图片作为底图：解码后登记为新底图并入历史，可撤销。 */
     fun pickBackground(uri: Uri) {
         if (!draftLoaded || _state.value.busy) return
@@ -200,8 +212,10 @@ class PaintViewModel(
             val document = session.document
             val background = document.backgroundId?.let { backgroundBitmaps[it] }
             val paperColor = options.paperColorFor(settingsStore.settings.value.paperStyle)
-            val width = options.clampedWidth
-            val height = options.height
+            // 导出比例始终以当前文档的画布比例为准，保证显示、保存与分享一致
+            val resolved = options.copy(canvasRatio = document.canvasRatio)
+            val width = resolved.clampedWidth
+            val height = resolved.height
             val encoded = runCatching {
                 withContext(Dispatchers.Default) {
                     val bitmap = DrawingRenderer.render(

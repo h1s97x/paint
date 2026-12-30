@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.zenkit.paint.domain.BrushSizes
-import com.zenkit.paint.domain.CanvasSpec
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportFormat
@@ -278,6 +277,7 @@ fun PaintScreen(
         ThemeDialog(
             currentMode = themeMode,
             currentPaperStyle = paperStyle,
+            currentRatio = state.document.canvasRatio,
             onSelect = { mode ->
                 showThemeDialog = false
                 viewModel.setThemeMode(mode)
@@ -286,6 +286,7 @@ fun PaintScreen(
                 showThemeDialog = false
                 viewModel.setPaperStyle(style)
             },
+            onSelectRatio = viewModel::setCanvasRatio,
             onDismiss = { showThemeDialog = false },
         )
     }
@@ -306,8 +307,9 @@ fun PaintScreen(
 
     if (showExportDialog) {
         ExportDialog(
-            initialOptions = ExportOptions(),
+            initialOptions = ExportOptions(canvasRatio = state.document.canvasRatio),
             paperStyle = paperStyle,
+            canvasRatio = state.document.canvasRatio,
             onConfirm = { options ->
                 showExportDialog = false
                 startSave(options)
@@ -380,7 +382,7 @@ private fun PaintTopBar(
                 )
                 PaintIconButton(
                     icon = PaintIcons.Theme,
-                    contentDescription = "外观设置",
+                    contentDescription = "外观与画布设置",
                     onClick = onThemeClick,
                 )
             }
@@ -388,7 +390,7 @@ private fun PaintTopBar(
     }
 }
 
-/** 画布区：在可用空间内按 3:4 等比居中，纸面颜色跟随纸面风格设置。 */
+/** 画布区：在可用空间内按文档当前比例等比居中，纸面颜色跟随纸面风格设置。 */
 @Composable
 private fun PaintCanvasArea(
     background: Bitmap?,
@@ -410,11 +412,12 @@ private fun PaintCanvasArea(
         modifier = modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val canvasWidth = LayoutPolicy.canvasWidth(maxWidth.value, maxHeight.value).dp
+        val ratio = document.canvasRatio
+        val canvasWidth = LayoutPolicy.canvasWidth(maxWidth.value, maxHeight.value, ratio.aspectRatio).dp
         Box(
             modifier = Modifier
                 .width(canvasWidth)
-                .aspectRatio(CanvasSpec.ASPECT_RATIO)
+                .aspectRatio(ratio.aspectRatio)
                 .shadow(10.dp, PaintShapes.Canvas)
                 .clip(PaintShapes.Canvas)
                 .background(Color(paperStyle.argb))

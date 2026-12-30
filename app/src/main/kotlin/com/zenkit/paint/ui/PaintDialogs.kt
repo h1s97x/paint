@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -55,8 +58,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.zenkit.paint.domain.CanvasRatio
 import com.zenkit.paint.domain.ColorMath
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.ExportFormat
@@ -345,16 +350,21 @@ fun BackgroundDialog(
     )
 }
 
-/** 外观模式与纸面风格：跟随系统 / 浅色 / 深色，以及白纸 / 米黄纸 / 深色纸，选中项用强调色描边标记。 */
+/** 外观、纸面与画布比例：主题 / 纸面选中后关闭弹窗；比例支持预设与自定义，调整后保持弹窗便于连续修改。 */
 @Composable
 fun ThemeDialog(
     currentMode: ThemeMode,
     currentPaperStyle: PaperStyle,
+    currentRatio: CanvasRatio,
     onSelect: (ThemeMode) -> Unit,
     onSelectPaper: (PaperStyle) -> Unit,
+    onSelectRatio: (CanvasRatio) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPaintPalette.current
+    var customRatioWidth by rememberSaveable { mutableStateOf(currentRatio.width.toString()) }
+    var customRatioHeight by rememberSaveable { mutableStateOf(currentRatio.height.toString()) }
+    var ratioError by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
@@ -370,7 +380,11 @@ fun ThemeDialog(
             Text(text = "外观", style = MaterialTheme.typography.titleMedium, color = palette.text)
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 ThemeMode.entries.forEach { mode ->
                     val label = when (mode) {
                         ThemeMode.SYSTEM -> "跟随系统"
@@ -484,6 +498,120 @@ fun ThemeDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.muted,
                 )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "画布比例（当前 ${currentRatio.label}）",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CanvasRatio.PRESETS.forEach { ratio ->
+                        val selected = ratio == currentRatio
+                        val chipBackground by animateColorAsState(
+                            targetValue = if (selected) palette.accentSoft else palette.surfaceAlt,
+                            animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
+                            label = "ratioChipBackground",
+                        )
+                        val chipBorder by animateColorAsState(
+                            targetValue = if (selected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
+                            animationSpec = tween(PaintMotion.MEDIUM, easing = PaintMotion.Standard),
+                            label = "ratioChipBorder",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .pressable(
+                                    scaleDown = 0.95f,
+                                    haptic = PaintHaptic.TICK,
+                                    role = Role.RadioButton,
+                                    shape = PaintShapes.Control,
+                                    onClick = {
+                                        ratioError = ""
+                                        customRatioWidth = ratio.width.toString()
+                                        customRatioHeight = ratio.height.toString()
+                                        onSelectRatio(ratio)
+                                    },
+                                )
+                                .semantics { this.selected = selected }
+                                .background(chipBackground)
+                                .border(1.5.dp, chipBorder, PaintShapes.Control)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = ratio.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+                                color = if (selected) palette.onAccentSoft else palette.text,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "自定义宽高比（1:2 至 2:1，边长 1–99）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RatioInputField(
+                        value = customRatioWidth,
+                        label = "画布比例宽",
+                        onValueChange = { value ->
+                            customRatioWidth = value.filter(Char::isDigit).take(2)
+                            ratioError = ""
+                        },
+                    )
+                    Text(text = ":", style = MaterialTheme.typography.titleMedium, color = palette.muted)
+                    RatioInputField(
+                        value = customRatioHeight,
+                        label = "画布比例高",
+                        onValueChange = { value ->
+                            customRatioHeight = value.filter(Char::isDigit).take(2)
+                            ratioError = ""
+                        },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    PaintDialogAction(
+                        text = "应用",
+                        style = PaintDialogActionStyle.AccentSoft,
+                        onClick = {
+                            val parsed = CanvasRatio.parseCustom(customRatioWidth, customRatioHeight)
+                            if (parsed == null) {
+                                ratioError = "请输入 1–99 的整数，宽高比需在 1:2 到 2:1 之间"
+                            } else {
+                                ratioError = ""
+                                customRatioWidth = parsed.width.toString()
+                                customRatioHeight = parsed.height.toString()
+                                onSelectRatio(parsed)
+                            }
+                        },
+                    )
+                }
+                if (ratioError.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = ratioError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.danger,
+                    )
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "已有画作会等比居中适配，切换比例可撤销",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -496,11 +624,45 @@ fun ThemeDialog(
     )
 }
 
-/** 导出设置：选择格式（PNG / 透明 PNG / JPG）与 3:4 输出尺寸，并说明纸面合成规则。 */
+/** 画布比例自定义输入框：紧凑数字输入，带无障碍说明。 */
+@Composable
+private fun RatioInputField(
+    value: String,
+    label: String,
+    onValueChange: (String) -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .width(64.dp)
+            .semantics { contentDescription = label },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.text),
+        cursorBrush = SolidColor(palette.accent),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        decorationBox = { innerTextField ->
+            Box(
+                modifier = Modifier
+                    .clip(PaintShapes.Control)
+                    .background(palette.surfaceAlt)
+                    .border(1.dp, palette.hairline, PaintShapes.Control)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                innerTextField()
+            }
+        },
+    )
+}
+
+/** 导出设置：选择格式（PNG / 透明 PNG / JPG）与当前画布比例对应的输出尺寸，并说明纸面合成规则。 */
 @Composable
 fun ExportDialog(
     initialOptions: ExportOptions,
     paperStyle: PaperStyle,
+    canvasRatio: CanvasRatio,
     onConfirm: (ExportOptions) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -600,7 +762,7 @@ fun ExportDialog(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "尺寸（比例 3:4）",
+                    text = "尺寸（比例 ${canvasRatio.label}）",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.muted,
                 )
@@ -639,7 +801,7 @@ fun ExportDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = "$preset × ${ExportOptions(width = preset).height}",
+                                text = "$preset × ${ExportOptions(width = preset, canvasRatio = canvasRatio).height}",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
                                 color = if (selected) palette.onAccentSoft else palette.text,
@@ -670,7 +832,7 @@ fun ExportDialog(
         confirmButton = {
             PaintDialogAction(
                 text = "导出",
-                onClick = { onConfirm(ExportOptions(format = format, width = width)) },
+                onClick = { onConfirm(ExportOptions(format = format, width = width, canvasRatio = canvasRatio)) },
                 style = PaintDialogActionStyle.Primary,
             )
         },
@@ -770,8 +932,9 @@ fun HelpDialog(
         "开始画图" to "在画布上按住拖动即可落笔，单点点击会留下圆点。",
         "工具与颜色" to "底部面板切换画笔 / 橡皮，点色块或「自定义」取色，「粗细」滑杆调节笔宽；橡皮以镂空方式擦除笔画并露出底图。",
         "底图与草稿" to "顶栏相册按钮可选取、更换或移除底图；笔画与底图会自动保存为草稿，下次打开自动恢复，清空画布会一并清除草稿。",
-        "撤销与保存" to "撤销 / 重做最多保留 100 步；保存时可选择 PNG 纸面底色、透明 PNG 或 JPG 以及输出尺寸，分享以 PNG 发送当前画作。",
-        "外观与纸面" to "顶栏外观按钮可切换跟随系统 / 浅色 / 深色，并选择白纸、米黄纸或深色纸；纸面颜色会随作品预览与导出。",
+        "画布比例" to "顶栏外观与画布设置中可选 3:4 等预设或自定义宽高比（1:2 到 2:1）；已有画作会等比居中适配并保留缩放后的内容，切换比例可撤销。",
+        "撤销与保存" to "撤销 / 重做最多保留 200 步；保存时可选择 PNG 纸面底色、透明 PNG 或 JPG 以及输出尺寸，尺寸会跟随当前画布比例，分享以 PNG 发送当前画作。",
+        "外观与纸面" to "顶栏外观与画布设置可切换跟随系统 / 浅色 / 深色，并选择白纸、米黄纸或深色纸；纸面颜色会随作品预览与导出。",
     )
     AlertDialog(
         onDismissRequest = onDismiss,
