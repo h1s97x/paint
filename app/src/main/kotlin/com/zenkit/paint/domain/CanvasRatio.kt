@@ -17,6 +17,9 @@ data class CanvasRatio(
 
     val logicalHeight: Int get() = CanvasSpec.heightFor(this)
 
+    /** 宽高互换后的比例（用于画布顺时针旋转 90°）；结果超出合法范围时保留原比例。 */
+    fun rotated(): CanvasRatio = create(height, width) ?: this
+
     companion object {
         const val MIN_SIDE = 1
         const val MAX_SIDE = 99

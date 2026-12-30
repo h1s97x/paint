@@ -32,6 +32,8 @@ data class PaintUiState(
     val busy: Boolean = false,
     val message: String? = null,
     val shareRequest: ShareRequest? = null,
+    /** 画布内容整体旋转时递增，用于在比例不变（如 1:1）时也强制复位视图变换。 */
+    val viewRevision: Int = 0,
     val recentColors: List<Int> = emptyList(),
     val customColors: List<Int> = emptyList(),
     val lastExportFormat: ExportFormat = ExportFormat.PNG,

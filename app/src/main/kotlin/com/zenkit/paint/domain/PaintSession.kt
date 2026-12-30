@@ -143,6 +143,23 @@ class PaintSession(
         return true
     }
 
+    /**
+     * 顺时针旋转画布 90°：比例交换、笔画与底图整体旋转并可撤销；
+     * 空白且无历史时只更新画布状态，不产生撤销步骤（1:1 空白画布无变化时返回 false）。
+     * 底图本身需由调用方先旋转好并传入新的底图 id。返回是否发生了变更。
+     */
+    fun rotateClockwise(backgroundId: Long? = document.backgroundId): Boolean {
+        clearActiveStroke()
+        val next = CanvasSpec.rotateClockwise(document, backgroundId)
+        if (next == document) return false
+        if (next.isEmpty && undoStack.isEmpty() && redoStack.isEmpty()) {
+            document = next
+        } else {
+            commit(next)
+        }
+        return true
+    }
+
     fun setBackground(id: Long): Boolean {
         if (document.backgroundId == id) return false
         commit(document.copy(backgroundId = id))

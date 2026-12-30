@@ -1,6 +1,7 @@
 package com.zenkit.paint.ui
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -208,6 +209,51 @@ class PaintViewModel(
             publish()
             persistDraft()
         }
+    }
+
+    /**
+     * 顺时针旋转画布 90°：笔画随比例交换重排，已有底图位图一并旋转并登记为新底图，整步可撤销。
+     * 旋转后持久化新的画布比例与草稿，并递增视图版本让画布回到初始视图。
+     */
+    fun rotateCanvas() {
+        if (!draftLoaded) return
+        val oldId = session.document.backgroundId
+        if (oldId == null) {
+            applyRotation(newBackgroundId = null)
+            return
+        }
+        val source = backgroundBitmaps[oldId] ?: return
+        val rotated = runCatching {
+            Bitmap.createBitmap(
+                source,
+                0,
+                0,
+                source.width,
+                source.height,
+                Matrix().apply { postRotate(90f) },
+                true,
+            )
+        }.getOrNull()
+        if (rotated == null) {
+            _state.update { it.copy(message = "旋转画布失败") }
+            return
+        }
+        val newId = nextBackgroundId++
+        backgroundBitmaps[newId] = rotated
+        if (!applyRotation(newBackgroundId = newId)) {
+            backgroundBitmaps.remove(newId)
+            if (rotated !== source) runCatching { rotated.recycle() }
+        }
+    }
+
+    private fun applyRotation(newBackgroundId: Long?): Boolean {
+        if (!session.rotateClockwise(newBackgroundId)) return false
+        pruneBackgrounds()
+        settingsStore.setCanvasRatio(session.document.canvasRatio)
+        _state.update { it.copy(viewRevision = it.viewRevision + 1) }
+        publish()
+        persistDraft()
+        return true
     }
 
     /** 从相册选中的图片作为底图：解码后登记为新底图并入历史，可撤销。 */

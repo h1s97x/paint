@@ -52,6 +52,41 @@ object CanvasSpec {
             canvasRatio = to,
         )
     }
+
+    /**
+     * 顺时针旋转画布 90°：宽高比交换（1:1 时保持不变），笔画坐标按归一化位置旋转，
+     * 笔宽按两轴缩放比例的平均值调整（1:1 时为 1，3:4 ↔ 4:3 时为 0.75 / 1.333…）。
+     * 底图引用由调用方传入旋转后的新 id；未传入时沿用文档原有的底图引用。
+     */
+    fun rotateClockwise(
+        document: DrawingDocument,
+        backgroundId: Long? = document.backgroundId,
+    ): DrawingDocument {
+        val from = document.canvasRatio
+        val to = from.rotated()
+        val fromWidth = WIDTH.toFloat()
+        val fromHeight = heightFor(from).toFloat()
+        val toHeight = heightFor(to).toFloat()
+        val widthScale = ((fromWidth / fromHeight) + (toHeight / fromWidth)) / 2f
+        return document.copy(
+            strokes = ChunkedStrokes.of(
+                document.strokes.map { stroke ->
+                    stroke.copy(
+                        width = (stroke.width * widthScale).coerceAtLeast(1f),
+                        widths = stroke.widths.map { width -> (width * widthScale).coerceAtLeast(1f) },
+                        points = stroke.points.map { point ->
+                            StrokePoint(
+                                x = ((fromHeight - point.y) / fromHeight * fromWidth).coerceIn(0f, fromWidth),
+                                y = (point.x / fromWidth * toHeight).coerceIn(0f, toHeight),
+                            )
+                        },
+                    )
+                },
+            ),
+            backgroundId = backgroundId,
+            canvasRatio = to,
+        )
+    }
 }
 
 /** 画布比例切换时的等比缩放与居中偏移。 */

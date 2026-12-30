@@ -377,6 +377,7 @@ class PaintViewModelTest {
         viewModel.redo()
         viewModel.clear()
         viewModel.removeBackground()
+        viewModel.rotateCanvas()
         viewModel.pickBackground(uri)
         viewModel.saveToGallery()
         viewModel.share()
@@ -427,6 +428,78 @@ class PaintViewModelTest {
         assertEquals(square, viewModel.state.value.document.canvasRatio)
         assertEquals(squareDocument, viewModel.state.value.document)
         assertEquals(square, viewModel.state.value.document.canvasRatio)
+    }
+
+    @Test
+    fun `rotateCanvas rotates strokes persists ratio and is undoable`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        viewModel.startStroke(StrokePoint(0f, 0f))
+        viewModel.extendStroke(StrokePoint(1080f, 1440f))
+        viewModel.finishStroke()
+        val initialDocument = viewModel.state.value.document
+        val initialRevision = viewModel.state.value.viewRevision
+
+        viewModel.rotateCanvas()
+
+        val state = viewModel.state.value
+        val rotated = state.document
+        assertEquals(CanvasRatio(4, 3), rotated.canvasRatio)
+        assertEquals(initialRevision + 1, state.viewRevision)
+        assertTrue(state.canUndo)
+        verify(settingsStore).setCanvasRatio(CanvasRatio(4, 3))
+        val stroke = rotated.strokes.single()
+        assertEquals(2, stroke.points.size)
+        assertEquals(1080f, stroke.points[0].x, 0.01f)
+        assertEquals(0f, stroke.points[0].y, 0.01f)
+        assertEquals(0f, stroke.points[1].x, 0.01f)
+        assertEquals(810f, stroke.points[1].y, 0.01f)
+        val expectedSnapshot = PaintSnapshot(
+            current = rotated,
+            undo = listOf(DrawingDocument(), initialDocument),
+        )
+        verify(draftStore, timeout(3_000)).saveSnapshot(expectedSnapshot)
+
+        viewModel.undo()
+        assertEquals(CanvasRatio.DEFAULT, viewModel.state.value.document.canvasRatio)
+        assertEquals(initialDocument, viewModel.state.value.document)
+    }
+
+    @Test
+    fun `rotateCanvas on blank canvas updates ratio without history`() {
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        verify(draftStore, timeout(3_000)).clear()
+
+        viewModel.rotateCanvas()
+
+        val state = viewModel.state.value
+        assertEquals(CanvasRatio(4, 3), state.document.canvasRatio)
+        assertTrue(state.document.isEmpty)
+        assertFalse(state.canUndo)
+        assertFalse(state.canRedo)
+        assertEquals(1, state.viewRevision)
+        verify(settingsStore).setCanvasRatio(CanvasRatio(4, 3))
+        verify(draftStore, timeout(3_000).times(2)).clear()
+        assertFalse("saveSnapshot" in draftStoreMethodNames())
+    }
+
+    @Test
+    fun `rotateCanvas on blank square canvas does nothing`() {
+        val square = CanvasRatio.create(1, 1)!!
+        val viewModel = createViewModel()
+        awaitDraftLoaded(viewModel)
+        viewModel.setCanvasRatio(square)
+        val revision = viewModel.state.value.viewRevision
+
+        viewModel.rotateCanvas()
+
+        val state = viewModel.state.value
+        assertEquals(square, state.document.canvasRatio)
+        assertEquals(revision, state.viewRevision)
+        assertFalse(state.canUndo)
+        verify(settingsStore, times(1)).setCanvasRatio(square)
+        assertFalse("saveSnapshot" in draftStoreMethodNames())
     }
 
     @Test

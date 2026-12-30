@@ -192,6 +192,7 @@ fun PaintScreen(
                     colorArgb = state.colorArgb,
                     brushWidth = state.brushWidth,
                     paperStyle = paperStyle,
+                    viewRevision = state.viewRevision,
                     onStrokeStart = { point, time -> viewModel.startStroke(point, time) },
                     onStrokeMove = { point, time -> viewModel.extendStroke(point, time) },
                     onStrokeEnd = viewModel::finishStroke,
@@ -306,6 +307,7 @@ fun PaintScreen(
                 viewModel.setPaperStyle(style)
             },
             onSelectRatio = viewModel::setCanvasRatio,
+            onRotateCanvas = viewModel::rotateCanvas,
             onDismiss = { showThemeDialog = false },
         )
     }
@@ -426,6 +428,7 @@ private fun PaintCanvasArea(
     colorArgb: Int,
     brushWidth: Float,
     paperStyle: PaperStyle,
+    viewRevision: Int = 0,
     onStrokeStart: (StrokePoint, Long) -> Unit,
     onStrokeMove: (StrokePoint, Long) -> Unit,
     onStrokeEnd: () -> Unit,
@@ -433,8 +436,8 @@ private fun PaintCanvasArea(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPaintPalette.current
-    // 视图缩放 / 平移只影响显示与触摸映射，不进入文档与草稿；切换画布比例时回到初始视图
-    var transform by remember(document.canvasRatio) { mutableStateOf(CanvasTransform.IDENTITY) }
+    // 视图缩放 / 平移只影响显示与触摸映射，不进入文档与草稿；切换画布比例或整体旋转时回到初始视图
+    var transform by remember(document.canvasRatio, viewRevision) { mutableStateOf(CanvasTransform.IDENTITY) }
     BoxWithConstraints(
         modifier = modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
