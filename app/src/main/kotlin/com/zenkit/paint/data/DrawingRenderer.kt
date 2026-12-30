@@ -15,6 +15,7 @@ import com.zenkit.paint.domain.JpegQuality
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.Stroke
+import com.zenkit.paint.domain.StrokeGeometry
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
@@ -23,6 +24,7 @@ import java.io.IOException
  * 笔画单独画在一张透明图层上，橡皮擦用 CLEAR 混合擦除该层像素，露出下方底图 / 纸面，
  * 因此屏幕预览（独立离屏图层）与导出结果表现一致。
  * 等宽笔画按中点二次贝塞尔平滑；速度变宽笔画（带逐点宽度）逐段画线，段宽取相邻采样点平均。
+ * 笔画的形状拆解统一来自 [StrokeGeometry]，与屏幕画布预览共用同一套几何。
  */
 object DrawingRenderer {
 
@@ -111,51 +113,47 @@ object DrawingRenderer {
         dotPaint: Paint,
         clearXfermode: PorterDuffXfermode,
     ) {
-        val points = stroke.points
-        if (points.isEmpty()) return
+        val geometry = StrokeGeometry.of(stroke) ?: return
         val erase = stroke.tool == PaintTool.ERASER
         val xfermode = if (erase) clearXfermode else null
         val color = if (erase) android.graphics.Color.BLACK else stroke.colorArgb
 
-        if (points.size == 1) {
-            dotPaint.xfermode = xfermode
-            dotPaint.color = color
-            canvas.drawCircle(points[0].x, points[0].y, stroke.widthAt(0) / 2f, dotPaint)
-            return
-        }
-
-        strokePaint.xfermode = xfermode
-        strokePaint.color = color
-
-        if (stroke.hasVariableWidth) {
-            // 速度变宽笔迹：逐段画线，段宽取相邻两个采样点的平均，圆头衔接
-            for (index in 0 until points.size - 1) {
-                strokePaint.strokeWidth = stroke.segmentWidth(index)
-                canvas.drawLine(
-                    points[index].x,
-                    points[index].y,
-                    points[index + 1].x,
-                    points[index + 1].y,
-                    strokePaint,
-                )
+        when (geometry) {
+            is StrokeGeometry.Dot -> {
+                dotPaint.xfermode = xfermode
+                dotPaint.color = color
+                canvas.drawCircle(geometry.center.x, geometry.center.y, geometry.radius, dotPaint)
             }
-            return
-        }
 
-        strokePaint.strokeWidth = stroke.width
-        val path = Path()
-        path.moveTo(points[0].x, points[0].y)
-        if (points.size == 2) {
-            path.lineTo(points[1].x, points[1].y)
-        } else {
-            for (index in 1 until points.size - 1) {
-                val midX = (points[index].x + points[index + 1].x) / 2f
-                val midY = (points[index].y + points[index + 1].y) / 2f
-                path.quadTo(points[index].x, points[index].y, midX, midY)
+            is StrokeGeometry.VariableSegments -> {
+                strokePaint.xfermode = xfermode
+                strokePaint.color = color
+                // 速度变宽笔迹：逐段画线，圆头衔接
+                geometry.segments.forEach { segment ->
+                    strokePaint.strokeWidth = segment.width
+                    canvas.drawLine(segment.start.x, segment.start.y, segment.end.x, segment.end.y, strokePaint)
+                }
             }
-            val last = points.last()
-            path.lineTo(last.x, last.y)
+
+            is StrokeGeometry.Uniform -> {
+                strokePaint.xfermode = xfermode
+                strokePaint.color = color
+                strokePaint.strokeWidth = geometry.width
+                val path = Path()
+                geometry.commands.forEach { command ->
+                    when (command) {
+                        is StrokeGeometry.Command.MoveTo -> path.moveTo(command.x, command.y)
+                        is StrokeGeometry.Command.LineTo -> path.lineTo(command.x, command.y)
+                        is StrokeGeometry.Command.QuadTo -> path.quadTo(
+                            command.controlX,
+                            command.controlY,
+                            command.endX,
+                            command.endY,
+                        )
+                    }
+                }
+                canvas.drawPath(path, strokePaint)
+            }
         }
-        canvas.drawPath(path, strokePaint)
     }
 }

@@ -37,6 +37,7 @@ import com.zenkit.paint.domain.ImageFit
 import com.zenkit.paint.domain.PaintTool
 import com.zenkit.paint.domain.PaperStyle
 import com.zenkit.paint.domain.Stroke
+import com.zenkit.paint.domain.StrokeGeometry
 import com.zenkit.paint.domain.StrokePoint
 import com.zenkit.paint.ui.theme.PaintShapes
 import kotlin.math.roundToInt
@@ -205,63 +206,53 @@ fun DrawingCanvas(
     }
 }
 
-/** 单条笔画的路径平滑算法与 [com.zenkit.paint.data.DrawingRenderer] 保持一致：相邻点用中点二次贝塞尔衔接。 */
+/** 单条笔画按 [StrokeGeometry] 绘制，与 [com.zenkit.paint.data.DrawingRenderer] 共用同一套几何拆解，保证预览与导出一致。 */
 private fun DrawScope.drawStroke(stroke: Stroke, scale: Float) {
-    if (stroke.points.isEmpty()) return
-    val points = stroke.points.map { Offset(it.x * scale, it.y * scale) }
+    val geometry = StrokeGeometry.of(stroke) ?: return
     val color = Color(stroke.colorArgb)
     val blendMode = if (stroke.tool == PaintTool.ERASER) BlendMode.Clear else BlendMode.SrcOver
 
-    if (points.size == 1) {
-        drawCircle(
+    when (geometry) {
+        is StrokeGeometry.Dot -> drawCircle(
             color = color,
-            radius = (stroke.widthAt(0) * scale).coerceAtLeast(1f) / 2f,
-            center = points[0],
+            radius = (geometry.radius * 2f * scale).coerceAtLeast(1f) / 2f,
+            center = Offset(geometry.center.x * scale, geometry.center.y * scale),
             blendMode = blendMode,
         )
-        return
-    }
 
-    if (stroke.hasVariableWidth) {
-        // 速度变宽笔迹：逐段画线，段宽取相邻两个采样点的平均，圆头衔接
-        for (index in 0 until points.size - 1) {
+        is StrokeGeometry.VariableSegments -> geometry.segments.forEach { segment ->
             drawLine(
                 color = color,
-                start = points[index],
-                end = points[index + 1],
-                strokeWidth = (stroke.segmentWidth(index) * scale).coerceAtLeast(1f),
+                start = Offset(segment.start.x * scale, segment.start.y * scale),
+                end = Offset(segment.end.x * scale, segment.end.y * scale),
+                strokeWidth = (segment.width * scale).coerceAtLeast(1f),
                 cap = StrokeCap.Round,
                 blendMode = blendMode,
             )
         }
-        return
-    }
 
-    val width = (stroke.width * scale).coerceAtLeast(1f)
-    when (points.size) {
-        2 -> drawLine(
-            color = color,
-            start = points[0],
-            end = points[1],
-            strokeWidth = width,
-            cap = StrokeCap.Round,
-            blendMode = blendMode,
-        )
-
-        else -> {
+        is StrokeGeometry.Uniform -> {
             val path = Path()
-            path.moveTo(points[0].x, points[0].y)
-            for (index in 1 until points.size - 1) {
-                val control = points[index]
-                val next = points[index + 1]
-                val mid = Offset((control.x + next.x) / 2f, (control.y + next.y) / 2f)
-                path.quadraticTo(control.x, control.y, mid.x, mid.y)
+            geometry.commands.forEach { command ->
+                when (command) {
+                    is StrokeGeometry.Command.MoveTo -> path.moveTo(command.x * scale, command.y * scale)
+                    is StrokeGeometry.Command.LineTo -> path.lineTo(command.x * scale, command.y * scale)
+                    is StrokeGeometry.Command.QuadTo -> path.quadraticTo(
+                        command.controlX * scale,
+                        command.controlY * scale,
+                        command.endX * scale,
+                        command.endY * scale,
+                    )
+                }
             }
-            path.lineTo(points.last().x, points.last().y)
             drawPath(
                 path = path,
                 color = color,
-                style = StrokeStyle(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = StrokeStyle(
+                    width = (geometry.width * scale).coerceAtLeast(1f),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
                 blendMode = blendMode,
             )
         }
