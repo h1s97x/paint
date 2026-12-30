@@ -30,6 +30,9 @@ The format is based on Keep a Changelog.
 - 配置重建状态保留：`PaintScreen` 各弹窗开关、Android 8 / 9 待授权导出规格，以及 `ExportDialog` 的格式 / 尺寸选择与 `ColorPickerDialog` 的 HSV 数值改用 `rememberSaveable`，旋转屏幕 / 分屏 / 主题重建后弹窗与已选状态不丢失，权限弹窗期间重建也会按原规格继续保存。
 - 新增 `DraftSnapshotTest` 15 项单测（快照往返、笔画去重、v1 兼容、CRLF、畸形数据、历史栈截断与恢复后继续编辑）；健壮性轮次补充 10 项单测（非有限输入、设置畸形段、清空竞态与多点文件名去重）；本轮累计 JVM 单测 14 个测试类共 114 项。
 - 帮助弹窗手势演示动画：顶部新增循环播放的落笔轨迹演示，指尖圆点跟随 S 形曲线前进并保留静态引导线，附中文手势说明与读屏描述。
+- 自定义画布比例：新增 `CanvasRatio`（预设 3:4 / 4:3 / 1:1 / 9:16 / 16:9，自定义 1–99 整数边长并在约分后限制在 1:2 到 2:1，非法输入返回空）与 `CanvasSpec.heightFor` / `fitMapping` / `remap`；画布比例成为 `DrawingDocument` 内容的一部分，`PaintSession.setCanvasRatio` 对已有画作等比居中缩放且可撤销、空白画布切换不产生历史、清空保留比例；`PaintSettings` / `SettingsCodec` / `PaintSettingsStore` 与 `PaintViewModel` 持久化并恢复比例；草稿升级 `paint-draft-v3`，每个历史快照文档行携带约分后的比例宽高并兼容读取 v1 / v2；`DrawingCanvas`、`PaintScreen`、`LayoutPolicy`、`DrawingRenderer` 与 `ExportOptions` 统一按当前比例计算显示与导出尺寸（`PaintViewModel.export` 始终以文档比例覆盖导出规格）；「外观与画布设置」弹窗新增比例预设与自定义宽高输入校验，「保存到相册」弹窗显示当前比例与对应高度，帮助文案同步更新。
+- 提高撤销 / 重做上限：`PaintSession.DEFAULT_MAX_HISTORY` 由 100 步提高到 200 步，`DraftCodec` 历史上限自动跟随该常量；快照共享不可变笔画对象，200 步主要增加引用列表开销，内存可控；UI 帮助同步说明最多 200 步。
+- 单测补充：新增 `CanvasRatioTest` 10 项，并扩充 `DraftSnapshotTest` 4 项、`PaintSessionTest` 5 项、`ExportOptionsTest` 2 项、`LayoutPolicyTest` 1 项、`SettingsCodecTest` 1 项、`PaintViewModelTest` 3 项，覆盖比例校验与约分、等比适配与笔宽重采样、切换比例撤销 / 清空保留、v1 / v2 兼容与 v3 畸形数据拒绝、多比例导出高度与布局约束、设置与草稿比例恢复及 200 步历史上限；本轮累计 JVM 单测 16 个测试类共 152 项全部通过，`:app:ktlintCheck` 0 告警。
 
 ### Fixed
 
