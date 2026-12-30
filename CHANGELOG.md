@@ -6,6 +6,20 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-31
+
+版本号由 `0.0.3` 步进到 `0.0.4`（`VERSION_NAME=0.0.4`，`VERSION_CODE=4`），包名 / `applicationId` 未改动；本节汇总 `0.0.3` 之后的改动，累计 JVM 单测 25 个测试类 254 项。
+
+### Added
+
+- 画布顺时针旋转 90°：`CanvasRatio.rotated` 宽高互换（超出合法范围保留原比例），`CanvasSpec.rotateClockwise` 把已有笔画坐标与逐点宽度重映射到新比例并保留元数据，`PaintSession.rotateClockwise` 可撤销（空白且无历史时只更新画布状态，1:1 空白无变化返回 false）；`PaintViewModel.rotateCanvas` 用 `Bitmap.createBitmap(..., Matrix().postRotate(90f), true)` 旋转底图并生成新底图 id、持久化画布比例与草稿并递增 `viewRevision`；画布视图在旋转后复位；「外观与画布设置」弹窗新增「顺时针旋转 90°」按钮，帮助文案同步说明；新增 `CanvasRotationTest` 10 项与 `PaintViewModelTest` 3 项。
+- 形状工具：`PaintTool` 新增 `LINE` / `RECTANGLE` / `ELLIPSE`（`isShape`、`SHAPES`、`fromName`），`PaintSession` 对形状笔画只保留起止两点、不做距离去抖、不参与速度变宽；`StrokeGeometry` 新增 `CubicTo` / `Close` 指令及直线 / 矩形 / 椭圆路径（反向拖拽归一化、单点或起止重合退化为圆点、椭圆水平 / 垂直拖拽退化为直线），`DrawingCanvas` 与 `DrawingRenderer` 同步支持新指令；草稿升级 `paint-draft-v5`（形状标识 `L` / `R` / `O`，只允许 1–2 点且不带逐点宽度块），兼容读取 v1–v4 且 v4 及更早格式拒绝形状标识；`PaintA11y` 补充形状中文名；工具面板新增「形状」下拉菜单（图标与当前形状高亮，画笔 / 橡皮 / 形状位于可横向滚动的分段条，窄屏不挤压撤销 / 重做 / 清空按钮）；帮助文案说明形状用法；新增 `ShapeToolsTest` 14 项。
+- 导出 WebP 格式：`ExportFormat` 新增 `WEBP`（扩展名 `webp`、MIME `image/webp`、不透明）与 `usesQuality` 属性；`DrawingRenderer.encodeWebp` 复用质量档位（Android 11 及以上使用 `WEBP_LOSSY`，Android 8–10 回退旧版 `WEBP` 有损编码），`encode` 按格式分发；导出弹窗增加「WebP · 纸面底色」选项与说明、质量区标题随格式切换为「WebP 质量」并补充纸面合成说明；设置持久化、文件名与 MIME 自动支持 WebP；补充 `ExportOptionsTest`、`ExportNamingTest`、`SettingsCodecTest` 与 `PaintViewModelTest` 用例（本轮单测共新增 29 项）。
+
+### Fixed
+
+- 消除 `PaintViewModelTest` 导出失败用例的竞态：后台渲染很快失败时瞬时 `busy` 断言可能偶发失败，改为等待最终失败状态。
+
 ## [0.0.3] - 2026-12-31
 
 版本号由 `0.0.2` 步进到 `0.0.3`（`VERSION_NAME=0.0.3`，`VERSION_CODE=3`），包名 / `applicationId` 未改动；本节汇总 `0.0.2` 之后的改动。
