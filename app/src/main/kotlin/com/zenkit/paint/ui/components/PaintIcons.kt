@@ -70,6 +70,51 @@ object PaintIcons {
         }
     }
 
+    /** 直线工具：两端圆点连线。 */
+    val Line: ImageVector by lazy {
+        strokeIcon("Line") {
+            moveTo(6f, 18f)
+            lineTo(18f, 6f)
+            circle(6f, 18f, 1.6f)
+            circle(18f, 6f, 1.6f)
+        }
+    }
+
+    /** 矩形工具：空心矩形描边。 */
+    val Rectangle: ImageVector by lazy {
+        strokeIcon("Rectangle") {
+            moveTo(4.5f, 6.5f)
+            lineTo(19.5f, 6.5f)
+            lineTo(19.5f, 17.5f)
+            lineTo(4.5f, 17.5f)
+            close()
+        }
+    }
+
+    /** 椭圆工具：空心椭圆描边。 */
+    val Ellipse: ImageVector by lazy {
+        strokeIcon("Ellipse") {
+            moveTo(3.5f, 12f)
+            curveTo(3.5f, 8.4f, 7.3f, 6f, 12f, 6f)
+            curveTo(16.7f, 6f, 20.5f, 8.4f, 20.5f, 12f)
+            curveTo(20.5f, 15.6f, 16.7f, 18f, 12f, 18f)
+            curveTo(7.3f, 18f, 3.5f, 15.6f, 3.5f, 12f)
+            close()
+        }
+    }
+
+    /** 形状菜单入口：小矩形叠圆。 */
+    val Shapes: ImageVector by lazy {
+        strokeIcon("Shapes") {
+            moveTo(3.5f, 4.5f)
+            lineTo(12.5f, 4.5f)
+            lineTo(12.5f, 12.5f)
+            lineTo(3.5f, 12.5f)
+            close()
+            circle(15.5f, 15.5f, 4.5f)
+        }
+    }
+
     val Undo: ImageVector by lazy {
         strokeIcon("Undo") {
             moveTo(9f, 14f)

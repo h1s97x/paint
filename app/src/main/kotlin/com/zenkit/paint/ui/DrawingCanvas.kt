@@ -243,6 +243,17 @@ private fun DrawScope.drawStroke(stroke: Stroke, scale: Float) {
                         command.endX * scale,
                         command.endY * scale,
                     )
+
+                    is StrokeGeometry.Command.CubicTo -> path.cubicTo(
+                        command.control1X * scale,
+                        command.control1Y * scale,
+                        command.control2X * scale,
+                        command.control2Y * scale,
+                        command.endX * scale,
+                        command.endY * scale,
+                    )
+
+                    is StrokeGeometry.Command.Close -> path.close()
                 }
             }
             drawPath(

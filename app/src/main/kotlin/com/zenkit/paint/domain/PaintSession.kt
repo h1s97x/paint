@@ -58,21 +58,31 @@ class PaintSession(
         if (!point.x.isFinite() || !point.y.isFinite()) return
         if (activeStroke != null) finishStroke()
         val width = BrushSizes.effectiveWidth(tool, brushWidth)
-        val firstWidth = StrokeDynamics.widthFor(width, StrokeDynamics.INITIAL_FACTOR)
+        val isShape = tool.isShape
         activeStroke = Stroke(
             tool = tool,
             colorArgb = brushColorArgb,
             width = width,
             points = listOf(point.clampToCanvas(document.canvasRatio)),
-            widths = if (timeMillis == null) emptyList() else listOf(firstWidth),
+            widths = if (timeMillis == null || isShape) {
+                emptyList()
+            } else {
+                listOf(StrokeDynamics.widthFor(width, StrokeDynamics.INITIAL_FACTOR))
+            },
         )
-        speedTracker = timeMillis?.let { StrokeSpeedTracker(it) }
+        speedTracker = if (isShape) null else timeMillis?.let { StrokeSpeedTracker(it) }
     }
 
     fun extendStroke(point: StrokePoint, timeMillis: Long? = null) {
         val current = activeStroke ?: return
         if (!point.x.isFinite() || !point.y.isFinite()) return
         val clamped = point.clampToCanvas(document.canvasRatio)
+        if (current.tool.isShape) {
+            // 形状只保留起点与当前终点：不做距离去抖、不随速度变宽，拖动时实时更新预览
+            if (current.points.size == 1 && current.points[0] == clamped) return
+            activeStroke = current.copy(points = listOf(current.points.first(), clamped))
+            return
+        }
         val last = current.points.last()
         val dx = clamped.x - last.x
         val dy = clamped.y - last.y

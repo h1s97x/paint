@@ -1,12 +1,21 @@
 package com.zenkit.paint.domain
 
-/** 画笔工具：普通笔刷与橡皮擦。 */
+/** 画笔工具：自由笔刷、橡皮擦，以及以拖拽起止点定义的描边形状（直线 / 矩形 / 椭圆）。 */
 enum class PaintTool {
     PEN,
     ERASER,
+    LINE,
+    RECTANGLE,
+    ELLIPSE,
     ;
 
+    /** 是否为拖拽起止点定义的描边形状工具（整笔等宽、不参与速度变宽）。 */
+    val isShape: Boolean get() = this == LINE || this == RECTANGLE || this == ELLIPSE
+
     companion object {
+        /** 形状工具的顺序与列表（工具面板菜单与测试共用）。 */
+        val SHAPES: List<PaintTool> = listOf(LINE, RECTANGLE, ELLIPSE)
+
         fun fromName(name: String?): PaintTool = entries.firstOrNull { it.name == name } ?: PEN
     }
 }

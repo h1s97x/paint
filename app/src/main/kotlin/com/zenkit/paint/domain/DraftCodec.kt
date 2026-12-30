@@ -10,26 +10,32 @@ package com.zenkit.paint.domain
  * v3 在每个快照文档行中增加画布宽高比（约分后的宽、高），使历史里不同比例的文档也能准确恢复；
  * v1 / v2 草稿仍可解码，缺失的比例按默认 3:4 处理。
  * v4 在 v3 的基础上支持速度变宽笔迹：带逐点宽度的笔画在坐标之后追加「#」分隔的宽度块，
- * 等宽笔画与 v3 完全一致；v1 / v2 / v3 草稿仍可解码。
+ * 等宽笔画与 v3 完全一致。
+ * v5 在 v4 的基础上支持形状工具笔画：工具标识新增直线「L」、矩形「R」、椭圆「O」，
+ * 形状笔画只保存 1–2 个点（单点为圆点，两点为起止点）且不带逐点宽度块。
+ * v1 / v2 / v3 / v4 草稿仍可解码（旧版本不接受形状笔画标识）。
  */
 object DraftCodec {
     const val HEADER = "paint-draft-v1"
     const val HEADER_V2 = "paint-draft-v2"
     const val HEADER_V3 = "paint-draft-v3"
     const val HEADER_V4 = "paint-draft-v4"
+    const val HEADER_V5 = "paint-draft-v5"
     private const val NO_BACKGROUND = "-"
     private const val WIDTH_MARKER = "#"
     private const val MAX_STROKES = 10_000
     private const val MAX_STROKE_TABLE = 50_000
     private const val MAX_HISTORY_DOCS = PaintSession.DEFAULT_MAX_HISTORY
     private const val MAX_POINTS_PER_STROKE = 200_000
+    private const val MAX_SHAPE_POINTS = 2
     private val WHITESPACE = Regex("\\s+")
 
     /**
-     * 编码单个文档为 v1 格式。v1 不含逐点宽度，速度变宽笔迹会被存成等宽；
-     * 需要保留笔迹粗细变化请用 [encodeSnapshot]。
+     * 编码单个文档为 v1 格式。v1 不含逐点宽度与形状工具，速度变宽笔迹会被存成等宽；
+     * 需要保留笔迹粗细变化或形状笔画请用 [encodeSnapshot]。
      */
     fun encode(document: DrawingDocument): String = buildString {
+        require(document.strokes.none { it.tool.isShape }) { "paint-draft-v1 不支持形状笔画，请使用 encodeSnapshot" }
         append(HEADER)
         append('\n')
         append(document.strokes.size)
@@ -59,7 +65,7 @@ object DraftCodec {
         return DrawingDocument(strokes = strokes, backgroundId = backgroundId)
     }
 
-    /** 编码完整会话快照（当前文档 + 撤销 / 重做历史）为 v4 格式。 */
+    /** 编码完整会话快照（当前文档 + 撤销 / 重做历史）为 v5 格式。 */
     fun encodeSnapshot(snapshot: PaintSnapshot): String {
         val table = LinkedHashMap<Stroke, Int>()
         fun indexOf(stroke: Stroke): Int = table.getOrPut(stroke) { table.size }
@@ -69,7 +75,7 @@ object DraftCodec {
         val redoEntries = snapshot.redo.map { doc -> doc to doc.strokes.map(::indexOf) }
 
         return buildString {
-            append(HEADER_V4)
+            append(HEADER_V5)
             append('\n')
             append(table.size)
             append('\n')
@@ -99,16 +105,18 @@ object DraftCodec {
     }
 
     /**
-     * 解析草稿快照：兼容 v4（含比例、历史与逐点宽度）、v3（含比例与历史）、v2（含历史，默认 3:4）
-     * 与 v1（仅当前文档，默认 3:4）；格式不符或任意快照损坏时返回 null。
+     * 解析草稿快照：兼容 v5（含形状工具、比例、历史与逐点宽度）、v4（含比例、历史与逐点宽度）、
+     * v3（含比例与历史）、v2（含历史，默认 3:4）与 v1（仅当前文档，默认 3:4）；
+     * 格式不符或任意快照损坏时返回 null。
      */
     fun decodeSnapshot(raw: String?): PaintSnapshot? {
         if (raw.isNullOrBlank()) return null
         val firstLine = raw.lineSequence().firstOrNull()?.trim()
         return when (firstLine) {
-            HEADER_V4 -> decodeSnapshotBody(raw, HEADER_V4, includeRatio = true, allowWidths = true)
-            HEADER_V3 -> decodeSnapshotBody(raw, HEADER_V3, includeRatio = true, allowWidths = false)
-            HEADER_V2 -> decodeSnapshotBody(raw, HEADER_V2, includeRatio = false, allowWidths = false)
+            HEADER_V5 -> decodeSnapshotBody(raw, HEADER_V5, includeRatio = true, allowWidths = true, allowShapes = true)
+            HEADER_V4 -> decodeSnapshotBody(raw, HEADER_V4, includeRatio = true, allowWidths = true, allowShapes = false)
+            HEADER_V3 -> decodeSnapshotBody(raw, HEADER_V3, includeRatio = true, allowWidths = false, allowShapes = false)
+            HEADER_V2 -> decodeSnapshotBody(raw, HEADER_V2, includeRatio = false, allowWidths = false, allowShapes = false)
             else -> decode(raw)?.let { PaintSnapshot(current = it) }
         }
     }
@@ -118,6 +126,7 @@ object DraftCodec {
         header: String,
         includeRatio: Boolean,
         allowWidths: Boolean,
+        allowShapes: Boolean,
     ): PaintSnapshot? {
         if (raw.lineSequence().firstOrNull()?.trim() != header) return null
         val content = raw.lines().drop(1).filter { it.isNotBlank() }
@@ -128,7 +137,7 @@ object DraftCodec {
         if (tableCount < 0 || tableCount > MAX_STROKE_TABLE) return null
         val table = ArrayList<Stroke>(tableCount)
         repeat(tableCount) {
-            val stroke = parseStroke(nextLine() ?: return null, allowWidths) ?: return null
+            val stroke = parseStroke(nextLine() ?: return null, allowWidths, allowShapes) ?: return null
             table.add(stroke)
         }
 
@@ -172,7 +181,7 @@ object DraftCodec {
     }
 
     private fun StringBuilder.appendStroke(stroke: Stroke, allowWidths: Boolean) {
-        append(if (stroke.tool == PaintTool.ERASER) "E" else "P")
+        append(strokeToken(stroke.tool))
         append(' ')
         append(stroke.colorArgb)
         append(' ')
@@ -183,7 +192,7 @@ object DraftCodec {
             append(' ')
             append(point.y)
         }
-        if (allowWidths && stroke.hasVariableWidth) {
+        if (allowWidths && !stroke.tool.isShape && stroke.hasVariableWidth) {
             append(' ')
             append(WIDTH_MARKER)
             stroke.widths.forEach { width ->
@@ -194,12 +203,27 @@ object DraftCodec {
         append('\n')
     }
 
-    private fun parseStroke(line: String, allowWidths: Boolean = false): Stroke? {
+    private fun strokeToken(tool: PaintTool): String = when (tool) {
+        PaintTool.PEN -> "P"
+        PaintTool.ERASER -> "E"
+        PaintTool.LINE -> "L"
+        PaintTool.RECTANGLE -> "R"
+        PaintTool.ELLIPSE -> "O"
+    }
+
+    private fun parseStroke(
+        line: String,
+        allowWidths: Boolean = false,
+        allowShapes: Boolean = false,
+    ): Stroke? {
         val tokens = line.trim().split(WHITESPACE)
         if (tokens.size < 4) return null
         val tool = when (tokens[0]) {
             "P" -> PaintTool.PEN
             "E" -> PaintTool.ERASER
+            "L" -> if (allowShapes) PaintTool.LINE else return null
+            "R" -> if (allowShapes) PaintTool.RECTANGLE else return null
+            "O" -> if (allowShapes) PaintTool.ELLIPSE else return null
             else -> return null
         }
         val color = tokens[1].toIntOrNull() ?: return null
@@ -212,6 +236,7 @@ object DraftCodec {
         if (coordTokens.size % 2 != 0) return null
         val pointCount = coordTokens.size / 2
         if (pointCount > MAX_POINTS_PER_STROKE) return null
+        if (tool.isShape && (markerIndex >= 0 || pointCount !in 1..MAX_SHAPE_POINTS)) return null
         val points = ArrayList<StrokePoint>(pointCount)
         for (index in 0 until pointCount) {
             val x = coordTokens[index * 2].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null

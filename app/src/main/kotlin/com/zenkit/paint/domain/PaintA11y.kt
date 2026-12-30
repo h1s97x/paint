@@ -30,6 +30,9 @@ object PaintA11y {
     fun toolName(tool: PaintTool): String = when (tool) {
         PaintTool.PEN -> "画笔"
         PaintTool.ERASER -> "橡皮"
+        PaintTool.LINE -> "直线"
+        PaintTool.RECTANGLE -> "矩形"
+        PaintTool.ELLIPSE -> "椭圆"
     }
 
     /** 预设色返回中文名 + 十六进制；自定义色只读十六进制；忽略透明度差异。 */

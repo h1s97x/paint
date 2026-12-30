@@ -150,6 +150,17 @@ object DrawingRenderer {
                             command.endX,
                             command.endY,
                         )
+
+                        is StrokeGeometry.Command.CubicTo -> path.cubicTo(
+                            command.control1X,
+                            command.control1Y,
+                            command.control2X,
+                            command.control2Y,
+                            command.endX,
+                            command.endY,
+                        )
+
+                        is StrokeGeometry.Command.Close -> path.close()
                     }
                 }
                 canvas.drawPath(path, strokePaint)

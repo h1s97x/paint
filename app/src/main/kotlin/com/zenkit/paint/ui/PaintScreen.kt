@@ -33,6 +33,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -287,7 +290,7 @@ fun PaintScreen(
             onConfirm = { argb ->
                 showColorPicker = false
                 viewModel.selectColor(argb)
-                if (state.tool != PaintTool.PEN) viewModel.selectTool(PaintTool.PEN)
+                if (state.tool == PaintTool.ERASER) viewModel.selectTool(PaintTool.PEN)
             },
             onDismiss = { showColorPicker = false },
         )
@@ -562,14 +565,17 @@ private fun PaintToolPanel(
                 Spacer(Modifier.height(10.dp))
             }
 
-            // 第一行：画笔 / 橡皮 + 撤销 / 重做 / 清空
+            // 第一行：画笔 / 橡皮 / 形状（可横向滑动）+ 撤销 / 重做 / 清空
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier
+                        .weight(1f)
                         .clip(PaintShapes.Pill)
                         .background(palette.surfaceAlt)
+                        .horizontalScroll(rememberScrollState())
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ToolSegmentButton(
                         icon = PaintIcons.Brush,
@@ -583,8 +589,11 @@ private fun PaintToolPanel(
                         selected = state.tool == PaintTool.ERASER,
                         onClick = { onSelectTool(PaintTool.ERASER) },
                     )
+                    ShapeToolMenuButton(
+                        currentTool = state.tool,
+                        onSelectTool = onSelectTool,
+                    )
                 }
-                Spacer(Modifier.weight(1f))
                 PaintIconButton(
                     icon = PaintIcons.Undo,
                     contentDescription = "撤销",
@@ -624,10 +633,10 @@ private fun PaintToolPanel(
                     state.recentColors.forEach { argb ->
                         ColorSwatch(
                             argb = argb,
-                            selected = state.tool == PaintTool.PEN && state.colorArgb == argb,
+                            selected = state.tool != PaintTool.ERASER && state.colorArgb == argb,
                             onClick = {
                                 onSelectColor(argb)
-                                if (state.tool != PaintTool.PEN) onSelectTool(PaintTool.PEN)
+                                if (state.tool == PaintTool.ERASER) onSelectTool(PaintTool.PEN)
                             },
                             description = "最近使用颜色 ${PaintA11y.colorName(argb)}",
                         )
@@ -638,10 +647,10 @@ private fun PaintToolPanel(
                     RevealOnEnter(index = index) {
                         ColorSwatch(
                             argb = argb,
-                            selected = state.tool == PaintTool.PEN && state.colorArgb == argb,
+                            selected = state.tool != PaintTool.ERASER && state.colorArgb == argb,
                             onClick = {
                                 onSelectColor(argb)
-                                if (state.tool != PaintTool.PEN) onSelectTool(PaintTool.PEN)
+                                if (state.tool == PaintTool.ERASER) onSelectTool(PaintTool.PEN)
                             },
                         )
                     }
@@ -652,10 +661,10 @@ private fun PaintToolPanel(
                     state.customColors.forEach { argb ->
                         ColorSwatch(
                             argb = argb,
-                            selected = state.tool == PaintTool.PEN && state.colorArgb == argb,
+                            selected = state.tool != PaintTool.ERASER && state.colorArgb == argb,
                             onClick = {
                                 onSelectColor(argb)
-                                if (state.tool != PaintTool.PEN) onSelectTool(PaintTool.PEN)
+                                if (state.tool == PaintTool.ERASER) onSelectTool(PaintTool.PEN)
                             },
                             description = "已保存自定义颜色 ${PaintA11y.colorName(argb)}，长按删除",
                             onLongClick = { onRemoveCustomColor(argb) },
@@ -710,6 +719,79 @@ private fun PaintToolPanel(
                         activeTickColor = Color.Transparent,
                         inactiveTickColor = Color.Transparent,
                     ),
+                )
+            }
+        }
+    }
+}
+
+/** 形状工具入口：点击展开直线 / 矩形 / 椭圆菜单，当前选中形状时直接显示其图标与名称。 */
+@Composable
+private fun ShapeToolMenuButton(
+    currentTool: PaintTool,
+    onSelectTool: (PaintTool) -> Unit,
+) {
+    val palette = LocalPaintPalette.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val activeShape = currentTool.takeIf { it.isShape }
+    val label = activeShape?.let(PaintA11y::toolName) ?: "形状"
+    val icon = when (activeShape) {
+        PaintTool.LINE -> PaintIcons.Line
+        PaintTool.RECTANGLE -> PaintIcons.Rectangle
+        PaintTool.ELLIPSE -> PaintIcons.Ellipse
+        else -> PaintIcons.Shapes
+    }
+    Box {
+        ToolSegmentButton(
+            icon = icon,
+            label = label,
+            selected = activeShape != null,
+            onClick = { expanded = true },
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = palette.surface,
+        ) {
+            PaintTool.SHAPES.forEach { tool ->
+                val selected = tool == activeShape
+                val toolIcon = when (tool) {
+                    PaintTool.LINE -> PaintIcons.Line
+                    PaintTool.RECTANGLE -> PaintIcons.Rectangle
+                    else -> PaintIcons.Ellipse
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = PaintA11y.toolName(tool),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (selected) palette.accent else palette.text,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = toolIcon,
+                            contentDescription = null,
+                            tint = if (selected) palette.accent else palette.text,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = if (selected) {
+                        {
+                            Icon(
+                                imageVector = PaintIcons.Check,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectTool(tool)
+                    },
                 )
             }
         }

@@ -38,7 +38,7 @@ class DraftSnapshotTest {
             ),
         )
         val encoded = DraftCodec.encodeSnapshot(snapshot)
-        assertTrue(encoded.startsWith(DraftCodec.HEADER_V4))
+        assertTrue(encoded.startsWith(DraftCodec.HEADER_V5))
         val decoded = DraftCodec.decodeSnapshot(encoded)
         assertEquals(snapshot, decoded)
     }
@@ -55,7 +55,7 @@ class DraftSnapshotTest {
         val lines = DraftCodec.encodeSnapshot(snapshot).trimEnd().lines()
         // 头 + 去重笔画数 + 2 条笔画 + 历史计数 + 1 undo + 1 current + 1 redo
         assertEquals(8, lines.size)
-        assertEquals(DraftCodec.HEADER_V4, lines[0])
+        assertEquals(DraftCodec.HEADER_V5, lines[0])
         assertEquals("2", lines[1])
         assertEquals("1 1", lines[4])
         assertEquals("1 - 3 4 0", lines[5])
@@ -273,7 +273,7 @@ class DraftSnapshotTest {
             redo = listOf(DrawingDocument(canvasRatio = CanvasRatio.DEFAULT)),
         )
         val encoded = DraftCodec.encodeSnapshot(snapshot)
-        assertTrue(encoded.startsWith(DraftCodec.HEADER_V4))
+        assertTrue(encoded.startsWith(DraftCodec.HEADER_V5))
         assertEquals(snapshot, DraftCodec.decodeSnapshot(encoded))
     }
 
