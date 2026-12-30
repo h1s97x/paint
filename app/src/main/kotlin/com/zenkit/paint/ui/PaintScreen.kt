@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +57,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.zenkit.paint.domain.BrushSizes
+import com.zenkit.paint.domain.CanvasTransform
 import com.zenkit.paint.domain.ColorPalette
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ExportFormat
@@ -192,6 +195,7 @@ fun PaintScreen(
                     onStrokeStart = viewModel::startStroke,
                     onStrokeMove = viewModel::extendStroke,
                     onStrokeEnd = viewModel::finishStroke,
+                    onStrokeCancel = viewModel::cancelStroke,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -424,9 +428,12 @@ private fun PaintCanvasArea(
     onStrokeStart: (StrokePoint) -> Unit,
     onStrokeMove: (StrokePoint) -> Unit,
     onStrokeEnd: () -> Unit,
+    onStrokeCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPaintPalette.current
+    // 视图缩放 / 平移只影响显示与触摸映射，不进入文档与草稿；切换画布比例时回到初始视图
+    var transform by remember(document.canvasRatio) { mutableStateOf(CanvasTransform.IDENTITY) }
     BoxWithConstraints(
         modifier = modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
@@ -449,6 +456,7 @@ private fun PaintCanvasArea(
                 onStrokeStart = onStrokeStart,
                 onStrokeMove = onStrokeMove,
                 onStrokeEnd = onStrokeEnd,
+                onStrokeCancel = onStrokeCancel,
                 modifier = Modifier.fillMaxSize(),
                 paperStyle = paperStyle,
                 stateDescription = PaintA11y.canvasSummary(
@@ -459,6 +467,12 @@ private fun PaintCanvasArea(
                     colorArgb = colorArgb,
                     brushWidth = brushWidth,
                 ),
+                transform = transform,
+                onTransform = { zoom, focus, pan, viewWidth, viewHeight ->
+                    transform = transform
+                        .zoomBy(zoom, focus.x, focus.y, viewWidth, viewHeight)
+                        .panBy(pan.x, pan.y, viewWidth, viewHeight)
+                },
             )
             // 首笔落下即淡出，清空 / 撤销回空画布时再轻弹淡入
             CanvasEmptyHint(
@@ -466,7 +480,40 @@ private fun PaintCanvasArea(
                 paperStyle = paperStyle,
                 modifier = Modifier.align(Alignment.Center),
             )
+            if (!transform.isIdentity) {
+                CanvasViewResetButton(
+                    onClick = { transform = CanvasTransform.IDENTITY },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                )
+            }
         }
+    }
+}
+
+/** 画布视图复位按钮：仅在缩放 / 平移后出现，点击回到铺满视图。 */
+@Composable
+private fun CanvasViewResetButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPaintPalette.current
+    Surface(
+        modifier = modifier
+            .semantics { contentDescription = "复位画布视图" }
+            .clickable(onClick = onClick),
+        color = palette.surface,
+        shape = PaintShapes.Pill,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, palette.hairline),
+    ) {
+        Text(
+            text = "复位视图",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.text,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 

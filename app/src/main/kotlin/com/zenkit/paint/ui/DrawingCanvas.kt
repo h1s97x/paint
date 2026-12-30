@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.zenkit.paint.domain.CanvasSpec
+import com.zenkit.paint.domain.CanvasTransform
 import com.zenkit.paint.domain.DrawingDocument
 import com.zenkit.paint.domain.ImageFit
 import com.zenkit.paint.domain.PaintTool
@@ -48,6 +50,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
  * 1. 纸面层：[paperStyle] 指定的纸面颜色 + 等比居中裁剪的底图（普通混合）。
  * 2. 笔画层：独立离屏图层，橡皮擦用 [BlendMode.Clear] 擦掉本层像素，
  *    露出下面的纸面 / 底图，而不是涂成白色。
+ *
+ * 手势：单指绘制（行为不变）；第二根手指按下即取消正在绘制的一笔并进入双指缩放 / 平移，
+ * 手势期间不再落笔，全部手指抬起后才恢复单指绘制。视图变换由 [transform] 传入、增量通过 [onTransform] 回报。
  */
 @Composable
 fun DrawingCanvas(
@@ -60,11 +65,18 @@ fun DrawingCanvas(
     modifier: Modifier = Modifier,
     paperStyle: PaperStyle = PaperStyle.WHITE,
     stateDescription: String = "",
+    transform: CanvasTransform = CanvasTransform.IDENTITY,
+    onStrokeCancel: () -> Unit = {},
+    onTransform: (zoom: Float, focus: Offset, pan: Offset, viewWidth: Float, viewHeight: Float) -> Unit =
+        { _, _, _, _, _ -> },
 ) {
     val backgroundImage = remember(background) { background?.asImageBitmap() }
     val currentStart by rememberUpdatedState(onStrokeStart)
     val currentMove by rememberUpdatedState(onStrokeMove)
     val currentEnd by rememberUpdatedState(onStrokeEnd)
+    val currentCancel by rememberUpdatedState(onStrokeCancel)
+    val currentTransform by rememberUpdatedState(transform)
+    val currentOnTransform by rememberUpdatedState(onTransform)
 
     Box(
         modifier = modifier
@@ -76,25 +88,69 @@ fun DrawingCanvas(
             .background(Color(paperStyle.argb))
             .pointerInput(document.canvasRatio) {
                 val logicalHeight = CanvasSpec.heightFor(document.canvasRatio).toFloat()
+                val logicalWidth = CanvasSpec.WIDTH.toFloat()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val viewWidth = size.width.toFloat().coerceAtLeast(1f)
                     val viewHeight = size.height.toFloat().coerceAtLeast(1f)
-                    fun map(position: Offset): StrokePoint = StrokePoint(
-                        x = (position.x / viewWidth * CanvasSpec.WIDTH).coerceIn(0f, CanvasSpec.WIDTH.toFloat()),
-                        y = (position.y / viewHeight * logicalHeight).coerceIn(0f, logicalHeight),
-                    )
+
+                    fun map(position: Offset): StrokePoint {
+                        val logical = currentTransform.toLogical(
+                            viewX = position.x,
+                            viewY = position.y,
+                            viewWidth = viewWidth,
+                            viewHeight = viewHeight,
+                            logicalWidth = logicalWidth,
+                            logicalHeight = logicalHeight,
+                        )
+                        return StrokePoint(
+                            x = logical.x.coerceIn(0f, logicalWidth),
+                            y = logical.y.coerceIn(0f, logicalHeight),
+                        )
+                    }
+
                     currentStart(map(down.position))
                     down.consume()
+                    var transforming = false
+                    var previousCentroid: Offset? = null
+                    var previousSpread: Float? = null
                     while (true) {
                         val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                        if (change == null) {
-                            currentEnd()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) {
+                            if (!transforming) currentEnd()
                             break
                         }
-                        if (!change.pressed) {
-                            change.consume()
+                        if (pressed.size >= 2) {
+                            // 第二根手指按下：丢弃正在绘制的一笔，转入双指缩放 / 平移
+                            if (!transforming) {
+                                transforming = true
+                                currentCancel()
+                            }
+                            val centroid = pressed.fold(Offset.Zero) { acc, change -> acc + change.position } /
+                                pressed.size.toFloat()
+                            val spread = pressed.map { (it.position - centroid).getDistance() }.average().toFloat()
+                            val lastCentroid = previousCentroid
+                            val lastSpread = previousSpread
+                            if (lastCentroid != null && lastSpread != null) {
+                                val zoom = if (lastSpread > 0f && spread > 0f) spread / lastSpread else 1f
+                                currentOnTransform(zoom, centroid, centroid - lastCentroid, viewWidth, viewHeight)
+                            }
+                            previousCentroid = centroid
+                            previousSpread = spread
+                            event.changes.forEach { it.consume() }
+                            continue
+                        }
+                        previousCentroid = null
+                        previousSpread = null
+                        if (transforming) {
+                            // 缩放手势收尾阶段（只剩一根手指）不再落笔，等全部抬起
+                            event.changes.forEach { it.consume() }
+                            continue
+                        }
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || !change.pressed) {
+                            change?.consume()
                             currentEnd()
                             break
                         }
@@ -107,22 +163,27 @@ fun DrawingCanvas(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Color(paperStyle.argb))
-            if (backgroundImage != null) {
-                val fit = ImageFit.fitCenter(
-                    srcWidth = backgroundImage.width,
-                    srcHeight = backgroundImage.height,
-                    dstWidth = size.width,
-                    dstHeight = size.height,
-                )
-                drawImage(
-                    image = backgroundImage,
-                    dstOffset = IntOffset(fit.left.roundToInt(), fit.top.roundToInt()),
-                    dstSize = IntSize(
-                        width = fit.width.roundToInt().coerceAtLeast(1),
-                        height = fit.height.roundToInt().coerceAtLeast(1),
-                    ),
-                )
+            withTransform({
+                translate(transform.offsetX, transform.offsetY)
+                scale(transform.scale, transform.scale, Offset.Zero)
+            }) {
+                drawRect(Color(paperStyle.argb))
+                if (backgroundImage != null) {
+                    val fit = ImageFit.fitCenter(
+                        srcWidth = backgroundImage.width,
+                        srcHeight = backgroundImage.height,
+                        dstWidth = size.width,
+                        dstHeight = size.height,
+                    )
+                    drawImage(
+                        image = backgroundImage,
+                        dstOffset = IntOffset(fit.left.roundToInt(), fit.top.roundToInt()),
+                        dstSize = IntSize(
+                            width = fit.width.roundToInt().coerceAtLeast(1),
+                            height = fit.height.roundToInt().coerceAtLeast(1),
+                        ),
+                    )
+                }
             }
         }
         Canvas(
@@ -130,9 +191,14 @@ fun DrawingCanvas(
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
         ) {
-            val scale = size.width / CanvasSpec.WIDTH
-            document.strokes.forEach { drawStroke(it, scale) }
-            activeStroke?.let { drawStroke(it, scale) }
+            withTransform({
+                translate(transform.offsetX, transform.offsetY)
+                scale(transform.scale, transform.scale, Offset.Zero)
+            }) {
+                val scale = size.width / CanvasSpec.WIDTH
+                document.strokes.forEach { drawStroke(it, scale) }
+                activeStroke?.let { drawStroke(it, scale) }
+            }
         }
     }
 }
