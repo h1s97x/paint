@@ -116,8 +116,8 @@ class DraftSnapshotTest {
         assertNull(DraftCodec.decodeSnapshot(prefix + "0\n0 -\n"))
         assertNull(DraftCodec.decodeSnapshot(prefix + "a b\n0 -\n"))
         assertNull(DraftCodec.decodeSnapshot(prefix + "-1 0\n0 -\n"))
-        assertNull(DraftCodec.decodeSnapshot(prefix + "101 0\n0 -\n"))
-        assertNull(DraftCodec.decodeSnapshot(prefix + "0 101\n0 -\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "201 0\n0 -\n"))
+        assertNull(DraftCodec.decodeSnapshot(prefix + "0 201\n0 -\n"))
         assertNull(DraftCodec.decodeSnapshot(prefix + "1 0\n0 -\n"))
         assertNull(DraftCodec.decodeSnapshot(prefix + "0 1\n0 -\n"))
         assertNull(DraftCodec.decodeSnapshot(prefix + "0 0\n0 -\n0 -\n"))
@@ -255,4 +255,17 @@ class DraftSnapshotTest {
         assertEquals(2, session.document.strokes.size)
         assertNotNull(DraftCodec.decodeSnapshot(DraftCodec.encodeSnapshot(session.snapshot())))
     }
+
+    @Test
+    fun snapshotAtHistoryLimitRoundTrips() {
+        val session = PaintSession()
+        repeat(PaintSession.DEFAULT_MAX_HISTORY + 3) { index ->
+            session.startStroke(StrokePoint(index.toFloat(), 1f))
+            session.finishStroke()
+        }
+        val snapshot = session.snapshot()
+        assertEquals(PaintSession.DEFAULT_MAX_HISTORY, snapshot.undo.size)
+        assertEquals(snapshot, DraftCodec.decodeSnapshot(DraftCodec.encodeSnapshot(snapshot)))
+    }
+
 }

@@ -161,7 +161,8 @@ class PaintSession(
     )
 
     companion object {
-        const val DEFAULT_MAX_HISTORY = 100
+        /** 撤销 / 重做历史步数上限：快照共享不可变笔画，200 步只增加引用列表开销，内存可控。 */
+        const val DEFAULT_MAX_HISTORY = 200
         const val MIN_POINT_DISTANCE = 1.5f
     }
 }

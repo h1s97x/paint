@@ -328,4 +328,20 @@ class PaintSessionTest {
         session.redo()
         assertTrue(session.document.isEmpty)
     }
+
+    @Test
+    fun defaultHistoryLimitIsTwoHundredSteps() {
+        val session = session()
+        repeat(PaintSession.DEFAULT_MAX_HISTORY + 5) { index ->
+            session.drawStroke(index.toFloat() to 1f, index.toFloat() + 10f to 10f)
+        }
+        var undone = 0
+        while (session.undo()) undone++
+        assertEquals(PaintSession.DEFAULT_MAX_HISTORY, undone)
+        assertEquals(5, session.document.strokes.size)
+        var redone = 0
+        while (session.redo()) redone++
+        assertEquals(PaintSession.DEFAULT_MAX_HISTORY, redone)
+    }
+
 }
