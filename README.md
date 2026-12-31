@@ -2,7 +2,7 @@
 
 面向 Android 的本地画图与涂鸦应用。全中文界面，不申请网络权限，无账号、无云同步、无广告。
 
-当前版本 0.0.4（versionCode 4）。
+当前版本 0.0.5（versionCode 5）。
 
 ## 主要功能
 
@@ -35,6 +35,27 @@
 ```
 
 Debug APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。
+
+## CI 与覆盖率
+
+- **持续集成**：CNB 通过 `.cnb.yml` 与 `ci/android.Dockerfile`（JDK 17 + Android SDK 36）运行流水线，并挂载 `gradle:/root/.gradle:copy-on-write` 缓存：
+  - 推送 `main`：`build-and-test` 运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；同一推送还会由 `sync-to-github` 同步到 GitHub 同名仓库。
+  - Pull Request 到 `main`：`pull-request-check` 运行同样的测试、构建、ktlint 与覆盖率检查；不引用密钥、不同步 GitHub。
+- **覆盖率**：使用 Kover Gradle 插件 `0.9.11`（Apache-2.0），仅统计 `:app` debug 变体的本地 JVM 单元测试（25 个测试类 / 254 项测试），不包含 `androidTest` / 真机插桩测试；统计范围包含 Compose UI、依赖 `Context` / `Bitmap` 的数据层实现与 `BuildConfig` 等。
+- **最低门槛**：`app/build.gradle.kts` 的 Kover 验证规则要求 debug 变体行覆盖率（LINE）不低于 **25%**（`minBound(25)`），低于门槛时 `koverVerifyDebug` 失败并阻断流水线。
+- **当前基线（2027-01-01）**：行 29.16%（1125 / 3858）、指令 24.18%（8485 / 35090）、分支 38.89%（746 / 1918）、方法 41.10%（231 / 562）、类 64.65%（64 / 99）。门槛按当前行覆盖率留出约 4.2 个百分点波动余量。
+- **本地执行**：
+
+  ```bash
+  # 单测、构建、ktlint 与覆盖率门槛一次跑完
+  ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck \
+    :app:koverXmlReportDebug :app:koverVerifyDebug
+
+  # 单独生成 HTML / XML 覆盖率报告（会自动运行 debug 单测）
+  ./gradlew :app:koverHtmlReportDebug :app:koverXmlReportDebug
+  ```
+
+  本地首次构建如未发布 JitPack 依赖，可在命令后追加 `-PzenkitCommonPath=<zenkit-common 源码目录>`。覆盖率报告位于 `app/build/reports/kover/htmlDebug/index.html` 与 `app/build/reports/kover/reportDebug.xml`，详细基线见 [docs/ENGINEERING.md](docs/ENGINEERING.md)。
 
 ## 权限与隐私
 

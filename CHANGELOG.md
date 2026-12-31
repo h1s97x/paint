@@ -6,6 +6,14 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.0.5] - 2027-01-01
+
+版本号由 `0.0.4` 步进到 `0.0.5`（`VERSION_NAME=0.0.5`，`VERSION_CODE=5`），包名 / `applicationId` 未改动；本节汇总 `0.0.4` 之后的 CI 与覆盖率铺设，累计 JVM 单测 25 个测试类 254 项。
+
+### Added
+
+- CI 与覆盖率铺设：`.cnb.yml` 在 `main.push` 的 `build-and-test` 增加 `:app:koverXmlReportDebug` 与 `:app:koverVerifyDebug`，并新增 `main.pull_request` 的 `pull-request-check` 作业运行同样的单测、debug APK 构建、ktlint 与覆盖率校验（不引用密钥、不同步 GitHub）；`sync-to-github` 仍只在 `main.push` 执行；`app/build.gradle.kts` 为 `debug` 变体配置 Kover `verify` 规则 `minBound(25)`（当前行覆盖率基线 29.16%，1125 / 3858 行，留约 4.2 个百分点余量）；README 新增「CI 与覆盖率」章节，CHANGELOG / TODO / `docs/ENGINEERING.md` 同步说明。
+
 ## [0.0.4] - 2026-12-31
 
 版本号由 `0.0.3` 步进到 `0.0.4`（`VERSION_NAME=0.0.4`，`VERSION_CODE=4`），包名 / `applicationId` 未改动；本节汇总 `0.0.3` 之后的改动，累计 JVM 单测 25 个测试类 254 项。
